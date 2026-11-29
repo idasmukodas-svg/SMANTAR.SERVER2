@@ -1,6 +1,6 @@
 /* ===================================================
-   APP.JS - LMS & CBT MASTER (MURNI CLOUD FIRESTORE)
-   Siap dikloning ke 3 repo (ganti firebaseConfig & identitas per tingkat)
+   APP.JS - LMS & CBT MASTER (FIREBASE REALTIME DATABASE)
+   Server: CBT SMAN 1 TARAJU - SMANTAR SERVER 2
    =================================================== */
 
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
@@ -43,18 +43,13 @@ const auth = getAuth(app);
 const rtdb = getDatabase(app);
 window.rtdb = rtdb;
 
+const USE_FIRESTORE = false;
+window.USE_FIRESTORE = USE_FIRESTORE;
+const CACHE_TTL_MS = 30 * 60 * 1000;
+
 if (typeof window.syncIdentitasTingkatUI === "function") {
   window.syncIdentitasTingkatUI();
 }
-
-const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const firestoreDb = getFirestore(app);
-window.firestoreDb = firestoreDb;
-
-const USE_FIRESTORE = true;
-window.USE_FIRESTORE = USE_FIRESTORE;
-const CACHE_TTL_MS = 30 * 60 * 1000;
 
 const MODE_UJIAN_STORAGE_KEY = "cbt_mode_ujian_aktif_cache";
 window.modeUjianAktif = false;
@@ -103,6 +98,8 @@ function terapkanStatusModeUjianUI(aktif) {
     if (contentMonitoring && contentMonitoring.classList.contains("active")) {
       contentMonitoring.classList.remove("show", "active");
     }
+  }
+}
 
     if (!bannerGuru) {
       bannerGuru = document.createElement("div");
