@@ -3146,15 +3146,36 @@ window.simpanPerubahanUjian = async (e) => {
 window.paksaSelesaiPeserta = async (ujianId, nisn) => {
   if (!confirm(`Yakin ingin memaksa selesai ujian siswa dengan NISN ${nisn}?`)) return;
   try {
-    const statusId = getStatusPesertaDocId(ujianId, nisn);
-    await update(ref(rtdb, `status_peserta/${statusId}`), {
-      ujianId,
-      nisn: String(nisn),
+    const cleanUjianId = sanitizeDbKey(ujianId);
+    const cleanNisn = sanitizeDbKey(nisn);
+    const defaultKey = `${cleanUjianId}__${cleanNisn}`;
+
+    let targetKey = defaultKey;
+    const snapAll = await get(ref(rtdb, "status_peserta"));
+    if (snapAll.exists()) {
+      const entries = Object.entries(snapAll.val() || {});
+      const match = entries.find(([key, val]) => {
+        const keyStr = String(key || "").trim();
+        const v = (val && typeof val === "object") ? val : {};
+        const vUjian = sanitizeDbKey(v.ujianId || keyStr.split("__")[0] || "");
+        const vNisn = sanitizeDbKey(v.nisn || keyStr.split("__")[1] || "");
+        return vUjian === cleanUjianId && vNisn === cleanNisn;
+      });
+      if (match) {
+        targetKey = sanitizeDbKey(match[0]);
+      }
+    }
+
+    await update(ref(rtdb, `status_peserta/${targetKey}`), {
+      ujianId: String(ujianId || ""),
+      nisn: String(nisn || ""),
       status: "selesai",
+      diselesaikanPaksa: true,
       dipaksaSelesaiPada: new Date().toISOString(),
       updatedAt: serverTimestamp()
     });
-    removeSessionCache(`cbt_monitoring_${sanitizeDbKey(ujianId)}`);
+
+    removeSessionCache(`cbt_monitoring_${cleanUjianId}`);
     await window.loadDataMonitoring(true);
     alert("Peserta berhasil ditandai selesai.");
   } catch (error) {
@@ -3165,13 +3186,52 @@ window.paksaSelesaiPeserta = async (ujianId, nisn) => {
 window.resetStatusPeserta = async (ujianId, nisn) => {
   if (!confirm(`Yakin ingin mereset awal status siswa dengan NISN ${nisn}? Siswa akan dapat memulai ulang dari awal.`)) return;
   try {
-    const statusId = getStatusPesertaDocId(ujianId, nisn);
-    const jawabanId = `${sanitizeDbKey(nisn)}_${sanitizeDbKey(ujianId)}`;
-    await Promise.all([
-      remove(ref(rtdb, `jawaban_siswa/${jawabanId}`)).catch(() => {}),
-      remove(ref(rtdb, `status_peserta/${statusId}`)).catch(() => {})
+    const cleanUjianId = sanitizeDbKey(ujianId);
+    const cleanNisn = sanitizeDbKey(nisn);
+    const defaultStatusKey = `${cleanUjianId}__${cleanNisn}`;
+
+    const keysStatusToRemove = new Set([defaultStatusKey]);
+    const snapStatus = await get(ref(rtdb, "status_peserta"));
+    if (snapStatus.exists()) {
+      Object.entries(snapStatus.val() || {}).forEach(([key, val]) => {
+        const keyStr = String(key || "").trim();
+        const v = (val && typeof val === "object") ? val : {};
+        const vUjian = sanitizeDbKey(v.ujianId || keyStr.split("__")[0] || "");
+        const vNisn = sanitizeDbKey(v.nisn || keyStr.split("__")[1] || "");
+        if (vUjian === cleanUjianId && vNisn === cleanNisn) {
+          keysStatusToRemove.add(sanitizeDbKey(keyStr));
+        }
+      });
+    }
+
+    const keysJawabanToRemove = new Set([
+      `${cleanUjianId}_${cleanNisn}`,
+      `${cleanNisn}_${cleanUjianId}`
     ]);
-    removeSessionCache(`cbt_monitoring_${sanitizeDbKey(ujianId)}`);
+    const snapJawaban = await get(ref(rtdb, "jawaban_siswa"));
+    if (snapJawaban.exists()) {
+      Object.entries(snapJawaban.val() || {}).forEach(([key, val]) => {
+        const keyStr = String(key || "").trim();
+        const v = (val && typeof val === "object") ? val : {};
+        const vUjian = sanitizeDbKey(v.ujianId || v.kodeUjian || "");
+        const vNisn = sanitizeDbKey(v.nisn || "");
+        const cocokKey =
+          keyStr.startsWith(`${cleanUjianId}_${cleanNisn}`) ||
+          keyStr.startsWith(`${cleanNisn}_${cleanUjianId}`) ||
+          (vUjian === cleanUjianId && vNisn === cleanNisn);
+        if (cocokKey) {
+          keysJawabanToRemove.add(sanitizeDbKey(keyStr));
+        }
+      });
+    }
+
+    const tasks = [
+      ...Array.from(keysStatusToRemove).map((k) => remove(ref(rtdb, `status_peserta/${k}`)).catch(() => {})),
+      ...Array.from(keysJawabanToRemove).map((k) => remove(ref(rtdb, `jawaban_siswa/${k}`)).catch(() => {}))
+    ];
+
+    await Promise.all(tasks);
+    removeSessionCache(`cbt_monitoring_${cleanUjianId}`);
     await window.loadDataMonitoring(true);
     alert("Status peserta berhasil direset awal! Siswa kini dapat masuk kembali menggunakan token ujian.");
   } catch (error) {
@@ -3493,6 +3553,7 @@ window.loadDataMonitoring = async (forceReload = false) => {
   dataMonitoringPeserta = [];
 
   const ujianId = String(document.getElementById("selectUjianMonitoring")?.value || "").trim();
+  const cleanUjianId = sanitizeDbKey(ujianId);
   const tbody = document.getElementById("tabelMonitoringBody");
 
   if (!ujianId) {
@@ -3505,16 +3566,19 @@ window.loadDataMonitoring = async (forceReload = false) => {
 
   const session = window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
   const isGuru = session && session.role === "guru";
-  const ujianTerpilih = (window.daftarUjian || []).find(u => u.id === ujianId);
+  const ujianTerpilih = (window.daftarUjian || []).find(u => u.id === ujianId || sanitizeDbKey(u.id) === cleanUjianId);
   const kelasAmpuanMapelIni = isGuru
     ? getKelasAmpuanUntukMapel(session, ujianTerpilih?.mapel || "").map(k => k.toLowerCase())
     : [];
 
-  const cacheKey = `cbt_monitoring_${sanitizeDbKey(ujianId)}`;
+  const cacheKey = `cbt_monitoring_${cleanUjianId}`;
   let rawPeserta = null;
 
   if (!forceReload) {
-    rawPeserta = readSessionCache(cacheKey);
+    const cached = readSessionCache(cacheKey);
+    if (Array.isArray(cached) && cached.length > 0) {
+      rawPeserta = cached;
+    }
   }
 
   if (!Array.isArray(rawPeserta)) {
@@ -3524,13 +3588,33 @@ window.loadDataMonitoring = async (forceReload = false) => {
 
     try {
       const snap = await get(ref(rtdb, "status_peserta"));
-      rawPeserta = snapToArray(snap)
-        .filter(s => s.ujianId === ujianId || sanitizeDbKey(s.ujianId) === sanitizeDbKey(ujianId))
-        .map(s => {
-          const nisn = String(s.nisn || String(s.id || "").split("__")[1] || "").trim();
-          return { ...s, nisn };
-        });
-      writeSessionCache(cacheKey, rawPeserta);
+      const allItems = snapToArray(snap).map((s) => {
+        const keyStr = String(s.id || "").trim();
+        const sepIdx = keyStr.indexOf("__");
+        const ujianDariKey = sepIdx !== -1 ? keyStr.slice(0, sepIdx).trim() : "";
+        const nisnDariKey = sepIdx !== -1 ? keyStr.slice(sepIdx + 2).trim() : "";
+        const resolvedUjianId = String(s.ujianId || ujianDariKey || "").trim();
+        const resolvedNisn = String(s.nisn || nisnDariKey || "").trim();
+
+        return {
+          ...s,
+          id: keyStr,
+          ujianId: resolvedUjianId,
+          nisn: resolvedNisn,
+          status: String(s.status || "sedang_mengerjakan").trim()
+        };
+      });
+
+      rawPeserta = allItems.filter(
+        (s) =>
+          s.ujianId === ujianId ||
+          sanitizeDbKey(s.ujianId) === cleanUjianId ||
+          sanitizeDbKey(s.id).startsWith(`${cleanUjianId}__`)
+      );
+
+      if (rawPeserta.length > 0) {
+        writeSessionCache(cacheKey, rawPeserta);
+      }
     } catch (err) {
       console.error("Query monitoring RTDB error:", err);
       if (tbody) {
@@ -3597,30 +3681,66 @@ window.hapusHasilUjian = async (resultId) => {
 };
 
 window.downloadRekapNilaiPerKelas = (kelasFilter, ujianIdFilter) => {
-  if (!hasilUjian || hasilUjian.length === 0) return alert("Belum ada data nilai!");
+  if (!Array.isArray(hasilUjian) || hasilUjian.length === 0) {
+    return alert("Belum ada data nilai!");
+  }
 
   const kelasFilterNorm = normalisasiNamaKelas(kelasFilter || "").toLowerCase();
+  const ujianFilterRaw = String(ujianIdFilter || "").trim();
+  const ujianFilterClean = typeof sanitizeDbKey === "function"
+    ? sanitizeDbKey(ujianFilterRaw)
+    : ujianFilterRaw;
 
-  const dataFiltered = hasilUjian.filter(item => {
-    let matchKelas = true, matchUjian = true;
-    if (kelasFilterNorm) matchKelas = (normalisasiNamaKelas(item.kelas || "").toLowerCase() === kelasFilterNorm);
-    if (ujianIdFilter) matchUjian = (item.ujianId === ujianIdFilter || item.kodeUjian === ujianIdFilter || item.judul === ujianIdFilter || item.mapel === ujianIdFilter);
+  const dataFiltered = hasilUjian.filter((item) => {
+    if (!item || typeof item !== "object") return false;
+
+    let matchKelas = true;
+    if (kelasFilterNorm) {
+      matchKelas = normalisasiNamaKelas(item.kelas || "").toLowerCase() === kelasFilterNorm;
+    }
+
+    let matchUjian = true;
+    if (ujianFilterRaw) {
+      const itemUjian = String(item.ujianId || "").trim();
+      const itemKode = String(item.kodeUjian || "").trim();
+      const itemJudul = String(item.judul || "").trim();
+      const itemMapel = String(item.mapel || "").trim();
+      const cleanItemUjian = typeof sanitizeDbKey === "function" ? sanitizeDbKey(itemUjian) : itemUjian;
+      const cleanItemKode = typeof sanitizeDbKey === "function" ? sanitizeDbKey(itemKode) : itemKode;
+
+      matchUjian =
+        itemUjian === ujianFilterRaw ||
+        itemKode === ujianFilterRaw ||
+        cleanItemUjian === ujianFilterClean ||
+        cleanItemKode === ujianFilterClean ||
+        itemJudul === ujianFilterRaw ||
+        itemMapel === ujianFilterRaw;
+    }
+
     return matchKelas && matchUjian;
   });
 
-  if (dataFiltered.length === 0) return alert("Data nilai tidak ditemukan untuk filter tersebut!");
+  if (dataFiltered.length === 0) {
+    return alert("Data nilai tidak ditemukan untuk filter tersebut!");
+  }
 
   try {
-    const excelData = dataFiltered.map((item, index) => ({
-      "No": index + 1,
-      "NISN": sanitasiSelExcel(item.nisn, 100),
-      "Nama Siswa": sanitasiSelExcel(item.nama, 500),
-      "Kelas": sanitasiSelExcel(normalisasiNamaKelas(item.kelas) || "-", 100),
-      "Mata Pelajaran": sanitasiSelExcel(item.mapel, 250),
-      "Judul Ujian": sanitasiSelExcel(item.judul, 500),
-      "Nilai": Number(item.nilai) || 0,
-      "Waktu Selesai": sanitasiSelExcel(item.waktuSelesai || "-", 200)
-    }));
+    const excelData = dataFiltered.map((item, index) => {
+      const rawNisn = String(item.nisn ?? "").trim();
+      const nisnTeks = rawNisn ? `'${rawNisn}` : "-";
+      const nilaiBersih = Number(String(item.nilai ?? 0).replace(",", "."));
+
+      return {
+        "No": index + 1,
+        "NISN": sanitasiSelExcel(nisnTeks, 100),
+        "Nama Siswa": sanitasiSelExcel(item.nama || "-", 500),
+        "Kelas": sanitasiSelExcel(normalisasiNamaKelas(item.kelas) || "-", 100),
+        "Mata Pelajaran": sanitasiSelExcel(item.mapel || "-", 250),
+        "Judul Ujian": sanitasiSelExcel(item.judul || "-", 500),
+        "Nilai": Number.isFinite(nilaiBersih) ? nilaiBersih : 0,
+        "Waktu Selesai": sanitasiSelExcel(item.waktuSelesai || "-", 200)
+      };
+    });
 
     const ws = XLSX.utils.json_to_sheet(excelData);
     const wb = XLSX.utils.book_new();
