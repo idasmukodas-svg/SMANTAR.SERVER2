@@ -102,19 +102,20 @@ function terapkanStatusModeUjianUI(aktif) {
 }
 
     if (!bannerGuru) {
-      bannerGuru = document.createElement("div");
-      bannerGuru.id = "bannerModeUjianGuru";
-      bannerGuru.className = "alert alert-warning border-warning shadow-sm my-3";
-      bannerGuru.innerHTML = `
-        <div class="fw-bold mb-1">Sesi Ujian Sedang Berlangsung — Akses Guru Dibatasi Sementara</div>
-        <div class="small mb-0">
-          Untuk menjaga stabilitas kuota dan kelancaran ujian, pemantauan serta penanganan kendala peserta dipusatkan ke Admin/Proktor.
-          Akses guru akan otomatis terbuka kembali setelah mode ujian dinonaktifkan oleh Admin.
-        </div>
-      `;
-    const mainContainer = document.querySelector(".container, .container-fluid, main") || document.body;
-    mainContainer.prepend(bannerGuru);
-  } else if (bannerGuru) {
+  bannerGuru = document.createElement("div");
+  bannerGuru.id = "bannerModeUjianGuru";
+  bannerGuru.className = "alert alert-warning border-warning shadow-sm my-3";
+  bannerGuru.innerHTML = `
+    <div class="fw-bold mb-1">Sesi Ujian Sedang Berlangsung — Akses Guru Dibatasi Sementara</div>
+    <div class="small mb-0">
+      Untuk menjaga stabilitas kuota dan kelancaran ujian, pemantauan serta penanganan kendala peserta dipusatkan ke Admin/Proktor.
+      Akses guru akan otomatis terbuka kembali setelah mode ujian dinonaktifkan oleh Admin.
+    </div>
+  `;
+  const mainContainer = document.querySelector(".container, .container-fluid, main") || document.body;
+  mainContainer.prepend(bannerGuru);
+}
+ else if (bannerGuru) {
     bannerGuru.classList.remove("d-none");
   } else {
     if (bannerGuru) {
