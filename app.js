@@ -352,7 +352,7 @@ function isUserAdmin(sessionObj) {
 }
 window.isUserAdmin = isUserAdmin;
 
-function renderUserInfoNav() {
+function renderUserInfoNav()
   const userDisplayName = document.getElementById("userDisplayName");
   const session = window.userSession || (typeof userSession !== "undefined" ? userSession : null);
   if (userDisplayName && session) {
