@@ -101,7 +101,7 @@ function terapkanStatusModeUjianUI(aktif) {
   }
 }
 
-    if (!bannerGuru) {
+    if (!bannerGuru)
   bannerGuru = document.createElement("div");
   bannerGuru.id = "bannerModeUjianGuru";
   bannerGuru.className = "alert alert-warning border-warning shadow-sm my-3";
