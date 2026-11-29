@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboard Admin - LMS &amp; CBT SMAN 1 TARAJU - SERVER 2</title>
+  <title>Dashboard Admin - LMS &amp; CBT SMAN 1 TARAJU - SMANTAR SERVER 2</title>
   <!-- Bootstrap 5 CSS -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <!-- Bootstrap Icons -->
@@ -61,7 +61,7 @@
   <nav class="navbar navbar-dark bg-primary px-3 shadow-sm">
     <a class="navbar-brand fw-bold d-flex align-items-center" href="#">
       <i class="bi bi-laptop me-2 fs-4"></i>
-      <span id="navbarBrandTitle">CBT SMAN 1 TARAJU - SERVER 2</span>
+      <span id="navbarBrandTitle">CBT SMAN 1 TARAJU - SMANTAR SERVER 2</span>
     </a>
     <div class="d-flex align-items-center gap-2">
       <span id="userDisplayName" class="text-white fw-semibold me-2"></span>
@@ -569,7 +569,7 @@
         </div>
         <div class="modal-body">
           <form id="formTambahKelas" class="mb-3 d-flex gap-2">
-            <input type="text" id="inputNamaKelas" class="form-control" placeholder="Nama Kelas (Contoh: X.01)" required>
+            <input type="text" id="inputNamaKelas" class="form-control" placeholder="Nama Kelas (Contoh: X.01 / XI.01 / XII.01)" required>
             <button type="submit" class="btn btn-primary text-nowrap"><i class="bi bi-plus-lg me-1"></i>Tambah</button>
           </form>
           <hr>
@@ -707,7 +707,7 @@
             </div>
             <div class="mb-3">
               <label class="form-label fw-bold">Token Ujian</label>
-              <input type="text" id="editTokenUjian" class="form-control text-uppercase fw-bold" placeholder="Contoh: X7Y2Z" required>
+              <input type="text" id="editTokenUjian" class="form-control text-uppercase fw-bold" placeholder="Contoh: S2X7Y" required>
             </div>
             <div class="mb-3">
               <label class="form-label fw-semibold">Durasi (Menit)</label>
@@ -889,7 +889,7 @@
     </div>
   </div>
 
-  <!-- MODAL: TAMBAH AKUN GURU -->
+  <!-- MODAL: TAMBAH AKUN GURU (MAPEL LENGKAP + CHECKBOX TARGET KELAS) -->
   <div class="modal fade" id="modalTambahGuru" tabindex="-1">
     <div class="modal-dialog modal-dialog-scrollable">
       <div class="modal-content">
@@ -930,7 +930,7 @@
     </div>
   </div>
 
-  <!-- MODAL: EDIT AKUN GURU -->
+  <!-- MODAL: EDIT AKUN GURU (MAPEL LENGKAP + CHECKBOX TARGET KELAS) -->
   <div class="modal fade" id="modalEditGuru" tabindex="-1">
     <div class="modal-dialog modal-dialog-scrollable">
       <div class="modal-content">
@@ -974,12 +974,12 @@
   <!-- Sinkronisasi Identitas Server Otomatis -->
   <script>
     window.syncIdentitasTingkatUI = function () {
-      const appId = window.APP_IDENTITY || "CBT SMAN 1 TARAJU - SERVER 2";
+      const appId = window.APP_IDENTITY || "CBT SMAN 1 TARAJU - SMANTAR SERVER 2";
       document.title = `Dashboard Admin - LMS & ${appId}`;
       const navBrand = document.getElementById("navbarBrandTitle");
       if (navBrand) navBrand.textContent = appId;
       const inputKelas = document.getElementById("inputNamaKelas");
-      if (inputKelas) inputKelas.placeholder = "Nama Kelas (Contoh: X.01 / XI.01)";
+      if (inputKelas) inputKelas.placeholder = "Nama Kelas (Contoh: X.01 / XI.01 / XII.01)";
     };
   </script>
 
@@ -1006,7 +1006,7 @@
     });
   </script>
 
-  <!-- Sinkronisasi Visibilitas Tombol JSON Khusus Admin -->
+  <!-- Sinkronisasi Visibilitas Tombol JSON Khusus Admin (Guru hanya memakai Excel di Kelola Soal) -->
   <script>
     (function () {
       function tentukanRoleSaatIni() {
@@ -1024,4 +1024,26 @@
         const role = (roleOverride || tentukanRoleSaatIni() || "").toLowerCase();
         const isGuru = role === "guru";
         document.querySelectorAll(".admin-only-json").forEach(el => {
-          el.classList.toggle("d-none
+          el.classList.toggle("d-none", isGuru);
+        });
+      };
+
+      document.addEventListener("DOMContentLoaded", () => {
+        window.sinkronkanVisibilitasJsonRole();
+        const target = document.getElementById("userDisplayName");
+        if (target && typeof MutationObserver !== "undefined") {
+          const observer = new MutationObserver(() => window.sinkronkanVisibilitasJsonRole());
+          observer.observe(target, { childList: true, subtree: true, characterData: true });
+        }
+      });
+
+      window.addEventListener("load", () => {
+        window.sinkronkanVisibilitasJsonRole();
+      });
+    })();
+  </script>
+
+  <!-- App JS (Murni Cloud Firestore) -->
+  <script type="module" src="app.js"></script>
+</body>
+</html>
