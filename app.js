@@ -121,7 +121,6 @@ const tabMonitoring = document.querySelector('[data-bs-target="#contentMonitorin
     if (tabMonitoring) {
       tabMonitoring.classList.remove("d-none");
     }
-  }
 
 window.muatModeUjianAktif = async function(forceReload = false) {
   if (!forceReload) {
