@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login Admin &amp; Guru - CBT SMAN 1 TARAJU - KELAS XII</title>
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- Bootstrap Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+  <style>
+    body {
+      min-height: 100vh;
+      background: linear-gradient(135deg, #0d6efd 0%, #0a3d8c 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 430px;
+      border: 0;
+      border-radius: 16px;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card login-card shadow-lg">
+    <div class="card-header bg-dark text-white text-center py-4">
+      <div class="mb-2">
+        <i class="bi bi-shield-lock-fill fs-1 text-warning"></i>
+      </div>
+      <h4 class="fw-bold mb-1">CBT SMAN 1 TARAJU</h4>
+      <span class="badge bg-primary px-3 py-2 fs-6">PORTAL ADMIN &amp; GURU - KELAS XII</span>
+    </div>
+
+    <div class="card-body p-4 bg-white">
+      <div id="loginAlert" class="alert alert-danger small d-none" role="alert"></div>
+
+      <form id="formLoginStaff">
+        <div class="mb-3">
+          <label for="loginEmail" class="form-label fw-semibold">Email Akun</label>
+          <div class="input-group">
+            <span class="input-group-text bg-light"><i class="bi bi-envelope"></i></span>
+            <input type="email" id="loginEmail" class="form-control form-control-lg" placeholder="nama@smantaraju.sch.id" required autocomplete="username">
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label for="loginPassword" class="form-label fw-semibold">Kata Sandi</label>
+          <div class="input-group">
+            <span class="input-group-text bg-light"><i class="bi bi-key"></i></span>
+            <input type="password" id="loginPassword" class="form-control form-control-lg" placeholder="Masukkan kata sandi" required autocomplete="current-password">
+            <button type="button" class="btn btn-outline-secondary" id="btnTogglePassword" title="Tampilkan / Sembunyikan Password">
+              <i class="bi bi-eye" id="iconTogglePassword"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" id="btnSubmitLogin" class="btn btn-primary btn-lg w-100 fw-bold mt-2">
+          <i class="bi bi-box-arrow-in-right me-2"></i>Masuk Dashboard
+        </button>
+      </form>
+
+      <hr class="my-4">
+
+      <div class="text-center">
+        <small class="text-muted d-block mb-2">Halaman khusus peserta ujian?</small>
+        <a href="ujian-siswa.html" class="btn btn-outline-primary btn-sm fw-semibold">
+          <i class="bi bi-mortarboard-fill me-1"></i>Buka Portal Ujian Siswa Kelas XII
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bootstrap 5 JS Bundle -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+  <!-- Firebase Auth & Firestore Login Logic (KELAS XII) -->
+  <script type="module">
+    import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      signOut
+    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc
+    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    const TINGKAT_AKTIF = "XII";
+    const firebaseConfig = {
+      apiKey: "AIzaSyD1QvNJK34XChA7-IXF7BSo2_8y4K9k1Dk",
+      authDomain: "cbtsmantar12.firebaseapp.com",
+      projectId: "cbtsmantar12",
+      storageBucket: "cbtsmantar12.firebasestorage.app",
+      messagingSenderId: "37721652849",
+      appId: "1:37721652849:web:d56163e0631c53aee525d0",
+      measurementId: "G-QQLNSBW5Q0"
+    };
+
+    const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const formLogin = document.getElementById("formLoginStaff");
+    const emailInput = document.getElementById("loginEmail");
+    const passwordInput = document.getElementById("loginPassword");
+    const btnSubmit = document.getElementById("btnSubmitLogin");
+    const alertBox = document.getElementById("loginAlert");
+    const btnTogglePassword = document.getElementById("btnTogglePassword");
+    const iconTogglePassword = document.getElementById("iconTogglePassword");
+
+    function tampilkanError(pesan) {
+      alertBox.textContent = pesan;
+      alertBox.classList.remove("d-none");
+    }
+
+    function sembunyikanError() {
+      alertBox.textContent = "";
+      alertBox.classList.add("d-none");
+    }
+
+    btnTogglePassword.addEventListener("click", () => {
+      const isPassword = passwordInput.type === "password";
+      passwordInput.type = isPassword ? "text" : "password";
+      iconTogglePassword.className = isPassword ? "bi bi-eye-slash" : "bi bi-eye";
+    });
+
+    formLogin.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      sembunyikanError();
+
+      const email = emailInput.value.trim();
+      const password = passwordInput.value;
+
+      if (!email || !password) {
+        tampilkanError("Email dan kata sandi wajib diisi.");
+        return;
+      }
+
+      btnSubmit.disabled = true;
+      btnSubmit.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Memverifikasi akun...`;
+
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email, password);
+        const user = cred.user;
+
+        const userSnap = await getDoc(doc(db, "pengguna", user.uid));
+        const profil = userSnap.exists() ? userSnap.data() : {};
+        const role = String(profil.role || profil.peran || "guru").toLowerCase().trim();
+        const nama = profil.nama || profil.displayName || user.email || "Pengguna";
+
+        const sessionPayload = {
+          uid: user.uid,
+          email: user.email,
+          nama,
+          role,
+          tingkat: TINGKAT_AKTIF,
+          mapel: profil.mapel || "",
+          kelasAmpu: profil.kelasAmpu || [],
+          loggedInAt: Date.now()
+        };
+
+        try {
+          sessionStorage.setItem("userLoggedIn", "true");
+          sessionStorage.setItem("cbt_current_user", JSON.stringify(sessionPayload));
+          sessionStorage.setItem("userSession", JSON.stringify(sessionPayload));
+          localStorage.setItem("cbt_current_user", JSON.stringify(sessionPayload));
+        } catch (_) {}
+
+        window.location.href = "index.html";
+      } catch (err) {
+        console.error("Login gagal:", err);
+        if (err.code === "auth/invalid-credential" || err.code === "auth/user-not-found" || err.code === "auth/wrong-password") {
+          tampilkanError("Email atau kata sandi tidak sesuai.");
+        } else if (err.code === "auth/too-many-requests") {
+          tampilkanError("Terlalu banyak percobaan login. Silakan coba beberapa saat lagi.");
+        } else {
+          await signOut(auth).catch(() => {});
+          tampilkanError(err.message || "Gagal masuk ke sistem.");
+        }
+      } finally {
+        btnSubmit.disabled = false;
+        btnSubmit.innerHTML = `<i class="bi bi-box-arrow-in-right me-2"></i>Masuk Dashboard`;
+      }
+    });
+  </script>
+</body>
+</html>
