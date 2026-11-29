@@ -115,7 +115,7 @@ function terapkanStatusModeUjianUI(aktif) {
   const mainContainer = document.querySelector(".container, .container-fluid, main") || document.body;
   mainContainer.prepend(bannerGuru);
 
- else if (bannerGuru) {
+ else if (bannerGuru) 
     bannerGuru.classList.remove("d-none");
   } else {
     if (bannerGuru) {
