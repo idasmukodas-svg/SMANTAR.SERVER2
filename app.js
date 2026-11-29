@@ -1178,15 +1178,6 @@ window.hapusMapel = async (idMapel) => {
   }
 };
 
-function renderUserInfoNav() {
-  const userDisplayName = document.getElementById("userDisplayName");
-  if (userDisplayName && userSession) {
-    const listMapel = Array.isArray(userSession.mapelDiampu) ? userSession.mapelDiampu.join(", ") : (userSession.mapel || "");
-    const labelRole = isUserAdmin(userSession) ? "ADMIN" : `Guru ${listMapel}`;
-    userDisplayName.innerHTML = `<i class="bi bi-person-circle me-1"></i> ${escapeHtml(userSession.nama || userSession.email)} (${escapeHtml(labelRole)})`;
-  }
-}
-
 window.logout = () => {
   if (typeof unsubMonitoring === "function") {
     unsubMonitoring();
