@@ -117,7 +117,8 @@ function terapkanStatusModeUjianUI(aktif) {
     } else {
       bannerGuru.classList.remove("d-none");
     }
-  } else {
+  } 
+   else {
     if (bannerGuru) {
       bannerGuru.classList.add("d-none");
     }
