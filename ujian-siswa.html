@@ -1,0 +1,1313 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title id="pageTitleSiswa">Ujian Online - Portal Siswa CBT SMAN 1 TARAJU - KELAS XII</title>
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
+  <style>
+    body {
+      background-color: #f4f6f9;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .tka-topbar {
+      background-color: #0d6efd;
+      color: #fff;
+      position: sticky;
+      top: 0;
+      z-index: 1020;
+    }
+    .tka-timer-box {
+      background-color: #dc3545;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      border-radius: 8px;
+      padding: 6px 14px;
+    }
+    .opsi-card {
+      border: 1.5px solid #dee2e6;
+      border-radius: 10px;
+      padding: 14px 16px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      background-color: #fff;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .opsi-card:hover {
+      border-color: #0d6efd;
+      background-color: #f8fbff;
+    }
+    .opsi-card.selected {
+      border-color: #0d6efd;
+      background-color: #e7f1ff;
+    }
+    .teks-soal-format {
+      white-space: pre-line;
+      word-break: break-word;
+    }
+    .nav-soal-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+    .btn-nav-soal {
+      height: 42px;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1.5px solid #ced4da;
+      background-color: #fff;
+      color: #212529;
+      transition: all 0.15s ease;
+    }
+    .btn-nav-soal:hover {
+      border-color: #0d6efd;
+    }
+    .btn-nav-soal.answered {
+      background-color: #198754;
+      border-color: #198754;
+      color: #fff;
+    }
+    .btn-nav-soal.ragu {
+      background-color: #ffc107;
+      border-color: #ffc107;
+      color: #212529;
+    }
+    .btn-nav-soal.current {
+      border: 2.5px solid #0d6efd;
+      box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.25);
+    }
+    .cursor-pointer {
+      cursor: pointer;
+    }
+    .warning-overlay {
+      position: fixed;
+      top: 0; left: 0; width: 100vw; height: 100vh;
+      background: rgba(220, 53, 69, 0.96);
+      color: white;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- OVERLAY PERINGATAN KELUAR FULLSCREEN / KELUAR TAB -->
+  <div id="warningOverlay" class="warning-overlay d-none">
+    <i class="bi bi-exclamation-triangle-fill display-1 mb-3"></i>
+    <h2 class="fw-bold">PERINGATAN KECURANGAN!</h2>
+    <p class="fs-5 text-center px-3" id="warningText">Anda terdeteksi keluar dari layar penuh / berpindah tab!</p>
+    <p class="fw-bold fs-4">Sisa Kesempatan: <span id="warningCount" class="badge bg-warning text-dark">3</span></p>
+    <button type="button" class="btn btn-light btn-lg fw-bold mt-3" onclick="kembaliKeFullscreen()">
+      <i class="bi bi-fullscreen me-2"></i>Kembali Ke Ujian (Layar Penuh)
+    </button>
+  </div>
+
+  <!-- TOPBAR TKA -->
+  <nav class="tka-topbar shadow-sm py-2 px-3 px-md-4">
+    <div class="container-fluid d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div class="d-flex align-items-center gap-2">
+        <i class="bi bi-journal-check fs-4"></i>
+        <span class="fw-bold fs-5" id="topbarBrandTitle">CBT SMAN 1 TARAJU - Portal Siswa</span>
+      </div>
+      <div class="d-flex align-items-center gap-3">
+        <span id="siswaNavInfo" class="fw-semibold text-white small d-none"></span>
+        <div id="topbarTimerBox" class="tka-timer-box d-none">
+          <i class="bi bi-clock me-1"></i><span id="timerCountdown" class="font-monospace">00:00:00</span>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- 1. HALAMAN LOGIN / MASUK UJIAN -->
+  <div class="container my-5" id="sectionLogin">
+    <div class="row justify-content-center">
+      <div class="col-md-5">
+        <div class="card border-0 shadow-lg rounded-3">
+          <div class="card-header bg-primary text-white text-center py-3">
+            <h5 class="fw-bold mb-0"><i class="bi bi-person-check me-2"></i>Masuk Ujian CBT</h5>
+            <small class="opacity-75" id="labelTingkatLogin">SMAN 1 TARAJU - KELAS XII</small>
+          </div>
+          <div class="card-body p-4">
+            <form id="formLoginSiswa">
+              <div class="mb-3">
+                <label class="form-label fw-bold">NISN Siswa</label>
+                <input type="text" id="inputNisn" class="form-control form-control-lg" placeholder="Masukkan NISN Siswa" required>
+              </div>
+              <div class="mb-3">
+                <label class="form-label fw-bold">Token Ujian</label>
+                <input type="text" id="inputToken" class="form-control form-control-lg text-uppercase fw-bold" placeholder="Contoh: XII7Y2Z" required>
+              </div>
+              <div class="alert alert-info small mb-3">
+                <i class="bi bi-shield-lock-fill me-1"></i> Ujian menggunakan mode <strong>Layar Penuh (Fullscreen)</strong>. Jika Anda terlempar atau keluar aplikasi karena kendala teknis, silakan lapor ke <strong>Pengawas/Guru</strong> untuk pemulihan sesi.
+              </div>
+              <button type="submit" id="btnMulaiUjian" class="btn btn-primary btn-lg w-100 fw-bold">
+                <i class="bi bi-box-arrow-in-right me-2"></i>Mulai Ujian
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. HALAMAN PENGERJAAN SOAL (SATU SOAL SATU LEMBAR) -->
+  <div class="container my-4 d-none" id="sectionUjian">
+    <div class="mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <span class="badge bg-primary me-1" id="badgeMapelUjian">--</span>
+        <span class="fw-bold text-dark" id="infoJudulUjian">--</span>
+      </div>
+      <small class="text-muted" id="infoNamaSiswa">--</small>
+    </div>
+
+    <div class="row g-4 align-items-start">
+      <!-- KOLOM KIRI: HANYA 1 SOAL AKTIF -->
+      <div class="col-lg-8">
+        <div class="card border-0 shadow-sm rounded-3">
+          <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center pb-3 mb-3 border-bottom">
+              <h5 class="fw-bold text-primary mb-0" id="labelNomorSoal">Soal No. 1 dari 1</h5>
+              <span class="badge bg-secondary px-3 py-2" id="badgeTipeSoal">Pilihan Ganda</span>
+            </div>
+
+            <div id="wadahGambarSoal" class="mb-3 text-center d-none"></div>
+
+            <div class="fs-5 text-dark mb-4 teks-soal-format" id="teksPertanyaanSoal" style="line-height: 1.6;"></div>
+
+            <div id="wadahOpsiSoal" class="d-flex flex-column gap-2"></div>
+
+            <!-- KONTROL TANDAI RAGU-RAGU -->
+            <div class="mt-3 pt-2">
+              <div class="form-check form-switch d-inline-flex align-items-center gap-2 bg-warning-subtle border border-warning px-3 py-2 rounded-3">
+                <input class="form-check-input ms-0 cursor-pointer" type="checkbox" role="switch" id="toggleRaguSoal" onchange="toggleRaguSoalAktif()">
+                <label class="form-check-label fw-semibold text-dark cursor-pointer" for="toggleRaguSoal">
+                  <i class="bi bi-question-circle-fill text-warning me-1"></i>Tandai Ragu-ragu
+                </label>
+              </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center pt-3 mt-4 border-top">
+              <button type="button" class="btn btn-outline-secondary px-4" id="btnPrevSoal" onclick="gantiSoal(-1)">
+                <i class="bi bi-arrow-left me-1"></i>Sebelumnya
+              </button>
+              <button type="button" class="btn btn-primary px-4 fw-semibold" id="btnNextSoal" onclick="gantiSoal(1)">
+                Selanjutnya<i class="bi bi-arrow-right ms-1"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KOLOM KANAN: NAVIGASI SOAL & TOMBOL SELESAI -->
+      <div class="col-lg-4">
+        <div class="card border-0 shadow-sm rounded-3">
+          <div class="card-body p-4">
+            <h6 class="fw-bold mb-3">
+              <i class="bi bi-grid-3x3-gap-fill me-2 text-dark"></i>Navigasi Soal
+            </h6>
+
+            <div class="nav-soal-grid mb-3" id="navigasiSoalGrid"></div>
+
+            <div class="d-flex justify-content-between flex-wrap gap-2 small text-muted pt-2 mb-3 border-top">
+              <span><i class="bi bi-square-fill text-success me-1"></i>Terjawab</span>
+              <span><i class="bi bi-square-fill text-warning me-1"></i>Ragu</span>
+              <span><i class="bi bi-square text-secondary me-1"></i>Belum</span>
+            </div>
+
+            <button type="button" id="btnBukaKonfirmasiSelesai" class="btn btn-success w-100 py-2 fw-bold" onclick="konfirmasiSelesaiUjian()">
+              <i class="bi bi-check-circle-fill me-2"></i>Selesai &amp; Kirim Ujian
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL KONFIRMASI SELESAI UJIAN DENGAN CHECKBOX PERNYATAAN -->
+  <div class="modal fade" id="modalKonfirmasiSelesai" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header bg-primary text-white">
+          <h5 class="modal-title fw-bold">
+            <i class="bi bi-shield-check me-2"></i>Konfirmasi Penyelesaian Ujian
+          </h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body p-4">
+          <p class="mb-2">Pastikan seluruh soal sudah Anda kerjakan dan periksa kembali sebelum mengakhiri ujian.</p>
+          <div id="ringkasanJawabInfo" class="alert alert-light border small mb-3"></div>
+          <div class="form-check p-3 bg-warning-subtle border border-warning rounded">
+            <input class="form-check-input border-dark" type="checkbox" id="cekPernyataanSelesai">
+            <label class="form-check-label fw-semibold text-dark" for="cekPernyataanSelesai">
+              Saya menyatakan dengan sadar bahwa saya memang sudah selesai mengerjakan ujian ini dan siap mengirimkan jawaban akhir.
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer bg-light">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Periksa Lagi</button>
+          <button type="button" id="btnKonfirmasiKirimUjian" class="btn btn-success fw-bold px-4" disabled>
+            <i class="bi bi-send-check-fill me-1"></i>Kirim &amp; Selesaikan Ujian
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- External Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+  <!-- Cloud Firestore Logic (SMAN 1 TARAJU - KELAS XII) -->
+  <script type="module">
+    import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getAuth } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      getDoc,
+      getDocs,
+      setDoc,
+      query,
+      where,
+      onSnapshot,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    const TINGKAT_AKTIF = "XII";
+    const APP_IDENTITY = `CBT SMAN 1 TARAJU - KELAS ${TINGKAT_AKTIF}`;
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyD1QvNJK34XChA7-IXF7BSo2_8y4K9k1Dk",
+      authDomain: "cbtsmantar12.firebaseapp.com",
+      projectId: "cbtsmantar12",
+      storageBucket: "cbtsmantar12.firebasestorage.app",
+      messagingSenderId: "37721652849",
+      appId: "1:37721652849:web:d56163e0631c53aee525d0",
+      measurementId: "G-QQLNSBW5Q0"
+    };
+
+    const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const firestoreDb = getFirestore(app);
+    window.firestoreDb = firestoreDb;
+
+    let siswaAktif = null;
+    let ujianAktif = null;
+    let daftarSoalAcak = [];
+    let jawabanSiswa = {};
+    let soalRagu = {};
+    let indeksSoalAktif = 0;
+
+    let timerInterval = null;
+    let sisaDetik = 0;
+    let warningTotal = 3;
+    let isExamActive = false;
+    let sedangKumpul = false;
+    let isSubmitting = false;
+    let isVerifyingLogin = false;
+    let lastLoginAttemptAt = 0;
+    let lastViolationAt = 0;
+    let violationReported = false;
+    let unsubStatusPeserta = null;
+    let modalKonfirmasiInstance = null;
+
+    function sinkronkanIdentitasTingkatSiswa() {
+      document.title = `Ujian Online - Portal Siswa ${APP_IDENTITY}`;
+      const elTitle = document.getElementById("pageTitleSiswa");
+      if (elTitle) elTitle.textContent = `Ujian Online - Portal Siswa ${APP_IDENTITY}`;
+      const elBrand = document.getElementById("topbarBrandTitle");
+      if (elBrand && !isExamActive) elBrand.textContent = `${APP_IDENTITY} - Portal Siswa`;
+      const elSub = document.getElementById("labelTingkatLogin");
+      if (elSub) elSub.textContent = `SMAN 1 TARAJU - KELAS ${TINGKAT_AKTIF}`;
+      const elNisn = document.getElementById("inputNisn");
+      if (elNisn) elNisn.placeholder = `YAKIN KELAS ${TINGKAT_AKTIF}? MASUKKAN NISN`;
+    }
+
+    sinkronkanIdentitasTingkatSiswa();
+
+    function sanitizeFsId(rawId) {
+      return String(rawId || "").trim().replace(/[.#$\[\]\/]/g, "_") || "item";
+    }
+
+    function escapeAttr(rawVal) {
+      return String(rawVal ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\r\n|\r|\n/g, " ");
+    }
+
+    function getStatusPesertaDocId(ujianId, nisn) {
+      return `${sanitizeFsId(ujianId)}__${sanitizeFsId(nisn)}`;
+    }
+
+    function getJawabanDocId(nisn, ujianId) {
+      return `${sanitizeFsId(nisn)}_${sanitizeFsId(ujianId)}`;
+    }
+
+    function formatTeksBarisBaru(rawText) {
+      const teks = String(rawText ?? "");
+      return teks.replace(/\r\n|\r|\n/g, "<br>");
+    }
+
+    function bersihkanGambarDirectLink(rawUrl) {
+      const val = String(rawUrl ?? "").trim();
+      if (!val || val.startsWith("data:image")) return "";
+      return /^https?:\/\//i.test(val) ? val : "";
+    }
+
+    function getStorageKeySesi(ujianId, nisn) {
+      return `cbt_smantar_sesi_${sanitizeFsId(ujianId)}_${sanitizeFsId(nisn)}`;
+    }
+
+    function getStorageKeyBankSoal(ujianId) {
+      return `cbt_smantar_bank_${sanitizeFsId(ujianId)}_fs`;
+    }
+
+    function getStorageKeyUjianToken(tokenInput) {
+      return `cbt_smantar_ujian_token_${sanitizeFsId(tokenInput)}`;
+    }
+
+    function bersihkanSoalUntukStorage(listSoal) {
+      if (!Array.isArray(listSoal)) return [];
+      return listSoal.map((s) => {
+        const item = {
+          id: s.id,
+          tipe: s.tipe || "pg",
+          pertanyaan: s.pertanyaan || "",
+          gambarUrl: bersihkanGambarDirectLink(s.gambarUrl)
+        };
+        if (s.opsi && typeof s.opsi === "object") item.opsi = s.opsi;
+        if (Array.isArray(s.urutanOpsi)) item.urutanOpsi = s.urutanOpsi;
+        if (Array.isArray(s.pasangan)) {
+          item.pasangan = s.pasangan.map((p) => ({ kiri: p.kiri, kanan: p.kanan }));
+        }
+        if (Array.isArray(s.urutanKanan)) item.urutanKanan = s.urutanKanan;
+        return item;
+      });
+    }
+
+    function bacaCacheBankSoal(ujianId, expectedVersi = null) {
+      try {
+        const raw = localStorage.getItem(getStorageKeyBankSoal(ujianId)) || sessionStorage.getItem(getStorageKeyBankSoal(ujianId));
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+
+        if (parsed && Array.isArray(parsed.soal) && parsed.soal.length > 0) {
+          if (expectedVersi !== null && parsed.versi !== expectedVersi) {
+            return null;
+          }
+          return parsed.soal.map((s) => ({ ...s, gambarUrl: bersihkanGambarDirectLink(s.gambarUrl) }));
+        }
+
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map((s) => ({ ...s, gambarUrl: bersihkanGambarDirectLink(s.gambarUrl) }));
+        }
+      } catch (err) {
+        console.warn("Gagal membaca cache bank soal:", err);
+      }
+      return null;
+    }
+
+    function simpanCacheBankSoal(ujianId, listSoal, versi = null) {
+      try {
+        if (!ujianId || !Array.isArray(listSoal) || listSoal.length === 0) return;
+        const bersih = listSoal.map((s) => ({ ...s, gambarUrl: bersihkanGambarDirectLink(s.gambarUrl) }));
+        const serialized = JSON.stringify({
+          versi: versi ?? bersih.length,
+          disimpanPada: Date.now(),
+          soal: bersih
+        });
+        try {
+          localStorage.setItem(getStorageKeyBankSoal(ujianId), serialized);
+        } catch (_) {
+          sessionStorage.setItem(getStorageKeyBankSoal(ujianId), serialized);
+        }
+      } catch (err) {
+        console.warn("Gagal menyimpan cache bank soal:", err);
+      }
+    }
+
+    function simpanProgresLokal() {
+      if (!ujianAktif || !siswaAktif) return;
+      try {
+        const key = getStorageKeySesi(ujianAktif.id, siswaAktif.nisn);
+        const payload = {
+          ujianId: ujianAktif.id,
+          nisn: siswaAktif.nisn,
+          daftarSoalAcak: bersihkanSoalUntukStorage(daftarSoalAcak),
+          jawabanSiswa,
+          soalRagu,
+          indeksSoalAktif,
+          sisaDetik,
+          updatedAt: Date.now()
+        };
+        const serialized = JSON.stringify(payload);
+        try {
+          localStorage.setItem(key, serialized);
+        } catch (_) {
+          sessionStorage.setItem(key, serialized);
+        }
+      } catch (err) {
+        console.warn("Gagal menyimpan progres lokal:", err);
+      }
+    }
+
+    function muatProgresLokal(ujianId, nisn) {
+      try {
+        const key = getStorageKeySesi(ujianId, nisn);
+        const raw = localStorage.getItem(key) || sessionStorage.getItem(key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.daftarSoalAcak) && parsed.daftarSoalAcak.length > 0) {
+          return parsed;
+        }
+      } catch (err) {
+        console.warn("Gagal membaca progres lokal:", err);
+      }
+      return null;
+    }
+
+    function hapusProgresLokal(ujianId, nisn) {
+      try {
+        if (ujianId && nisn) {
+          const key = getStorageKeySesi(ujianId, nisn);
+          localStorage.removeItem(key);
+          sessionStorage.removeItem(key);
+        }
+      } catch (err) {
+        console.warn("Gagal menghapus progres lokal:", err);
+      }
+    }
+
+    async function muatSoalUjianFirestore(ujianObj) {
+      const ujianId = String(ujianObj?.id || "").trim();
+      if (!ujianId) return [];
+
+      const soalFallback = (Array.isArray(ujianObj?.soal) ? ujianObj.soal : [])
+        .filter(Boolean)
+        .map((s) => ({ ...s, gambarUrl: bersihkanGambarDirectLink(s.gambarUrl) }));
+
+      const versiMetadata =
+        ujianObj?.totalSoal || (soalFallback.length > 0 ? soalFallback.length : null);
+      const cachedSoal = bacaCacheBankSoal(ujianId, versiMetadata);
+      if (cachedSoal) {
+        return cachedSoal;
+      }
+
+      const snap = await getDoc(doc(firestoreDb, "soal", sanitizeFsId(ujianId)));
+      if (snap.exists()) {
+        const data = snap.data() || {};
+        const daftar = Array.isArray(data.daftarSoal)
+          ? data.daftarSoal
+          : (Array.isArray(data.soal) ? data.soal : []);
+        if (daftar.length > 0) {
+          const bersih = daftar
+            .filter(Boolean)
+            .map((s) => ({ ...s, gambarUrl: bersihkanGambarDirectLink(s.gambarUrl) }));
+          const versiSimpan = data.totalSoal || bersih.length;
+          simpanCacheBankSoal(ujianId, bersih, versiSimpan);
+          return bersih;
+        }
+      }
+
+      if (soalFallback.length > 0) {
+        simpanCacheBankSoal(ujianId, soalFallback, soalFallback.length);
+      }
+      return soalFallback;
+    }
+
+    async function simpanJawabanFirestore(payloadHasil, payloadStatus, opsiStatus = {}) {
+      const fsDocId = getJawabanDocId(siswaAktif.nisn, ujianAktif.id);
+      const statusDocRef = doc(firestoreDb, "status_peserta", getStatusPesertaDocId(ujianAktif.id, siswaAktif.nisn));
+
+      await setDoc(
+        doc(firestoreDb, "jawaban_siswa", fsDocId),
+        {
+          ...payloadHasil,
+          answers: jawabanSiswa || {},
+          soalRagu: soalRagu || {},
+          status: "selesai",
+          ...(opsiStatus.diselesaikanPaksa ? { diselesaikanPaksa: true } : {}),
+          updatedAt: serverTimestamp()
+        },
+        { merge: true }
+      );
+
+      await setDoc(
+        statusDocRef,
+        {
+          ...payloadStatus,
+          updatedAt: serverTimestamp()
+        },
+        { merge: true }
+      ).catch((err) => {
+        console.warn("Gagal memperbarui status_peserta:", err);
+      });
+    }
+
+    function cekKelasTargetSiswa(targetKelas, kelasSiswa) {
+      if (!targetKelas) return true;
+      const kSiswa = String(kelasSiswa || "").toLowerCase().trim();
+      const targets = Array.isArray(targetKelas)
+        ? targetKelas.map(k => String(k).toLowerCase().trim())
+        : [String(targetKelas).toLowerCase().trim()];
+
+      if (targets.includes("semua") || targets.includes("semua kelas") || targets.includes("")) return true;
+      return targets.includes(kSiswa);
+    }
+
+    async function cariDataSiswaFirestore(nisnInput) {
+      const cleanId = sanitizeFsId(nisnInput);
+      try {
+        const cachedRaw = sessionStorage.getItem(`cbt_smantar_siswa_${cleanId}`);
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw);
+          if (parsed && parsed.id === cleanId) return parsed;
+        }
+      } catch (_) {}
+
+      const directSnap = await getDoc(doc(firestoreDb, "siswa", cleanId));
+      if (directSnap.exists()) {
+        const dataSiswa = { id: directSnap.id, ...directSnap.data() };
+        try {
+          sessionStorage.setItem(`cbt_smantar_siswa_${cleanId}`, JSON.stringify(dataSiswa));
+        } catch (_) {}
+        return dataSiswa;
+      }
+      return null;
+    }
+
+    async function cariDataUjianFirestore(tokenInput) {
+      const cacheKey = getStorageKeyUjianToken(tokenInput);
+      try {
+        const cachedRaw = sessionStorage.getItem(cacheKey);
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw);
+          if (parsed && parsed.data && (Date.now() - parsed.cachedAt < 15 * 60 * 1000)) {
+            return parsed.data;
+          }
+        }
+      } catch (_) {}
+
+      const qUjian = query(collection(firestoreDb, "ujian"), where("token", "==", tokenInput));
+      const snapUjian = await getDocs(qUjian);
+      if (snapUjian.empty) return null;
+
+      const listDoc = snapUjian.docs.map(d => ({ id: d.id, ...d.data() }));
+      const hasilUjian = listDoc.find(u => u.status === "aktif") || listDoc[0];
+
+      if (hasilUjian && hasilUjian.status === "aktif") {
+        try {
+          sessionStorage.setItem(cacheKey, JSON.stringify({ cachedAt: Date.now(), data: hasilUjian }));
+        } catch (_) {}
+      }
+      return hasilUjian;
+    }
+
+    document.getElementById("formLoginSiswa").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (isVerifyingLogin || isExamActive) return;
+
+      const sekarang = Date.now();
+      if (sekarang - lastLoginAttemptAt < 2500) {
+        alert("Mohon tunggu sebentar sebelum mencoba masuk kembali.");
+        return;
+      }
+      lastLoginAttemptAt = sekarang;
+
+      const btnSubmit = document.getElementById("btnMulaiUjian");
+      const nisnInput = document.getElementById("inputNisn").value.trim();
+      const tokenInput = document.getElementById("inputToken").value.trim().toUpperCase();
+
+      if (!nisnInput || !tokenInput) return;
+
+      isVerifyingLogin = true;
+      btnSubmit.disabled = true;
+      btnSubmit.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Memverifikasi...`;
+
+      try {
+        const foundSiswa = await cariDataSiswaFirestore(nisnInput);
+        if (!foundSiswa) {
+          alert("NISN tidak ditemukan! Silakan periksa kembali atau hubungi Guru/Admin.");
+          return;
+        }
+
+        const foundUjian = await cariDataUjianFirestore(tokenInput);
+        if (!foundUjian) {
+          alert("Token Ujian tidak valid atau salah!");
+          return;
+        }
+
+        if (foundUjian.status !== "aktif") {
+          try { sessionStorage.removeItem(getStorageKeyUjianToken(tokenInput)); } catch (_) {}
+          alert("Maaf, ujian ini sedang dinonaktifkan oleh Guru/Admin!");
+          return;
+        }
+
+        const normKelas = (val) =>
+          String(val || "")
+            .trim()
+            .toUpperCase()
+            .replace(/[\s\-_]+/g, ".")
+            .replace(/^([A-Z]+)\.?0+(\d+)$/, "$1.$2");
+
+        const kelasSiswaNorm = normKelas(foundSiswa.kelas);
+        if (kelasSiswaNorm && !kelasSiswaNorm.startsWith(`${TINGKAT_AKTIF}.`) && kelasSiswaNorm !== TINGKAT_AKTIF) {
+          alert(`NISN ini tercatat di kelas ${foundSiswa.kelas || "-"}, bukan untuk portal KELAS ${TINGKAT_AKTIF}. Silakan buka portal ujian sesuai tingkat kelas Anda.`);
+          return;
+        }
+
+        if (!cekKelasTargetSiswa(foundUjian.kelasTarget, foundSiswa.kelas)) {
+          alert(`Maaf, ujian ini tidak dijadwalkan untuk kelas Anda (${foundSiswa.kelas || "-"}).`);
+          return;
+        }
+
+        const listSoalRaw = await muatSoalUjianFirestore(foundUjian);
+        if (!Array.isArray(listSoalRaw) || listSoalRaw.length === 0) {
+          alert("Ujian ini belum memiliki soal!");
+          return;
+        }
+
+        const nisnKey = sanitizeFsId(foundSiswa.nisn || nisnInput);
+        const statusDocRef = doc(firestoreDb, "status_peserta", getStatusPesertaDocId(foundUjian.id, nisnKey));
+        const snapStatus = await getDoc(statusDocRef);
+
+        if (snapStatus.exists()) {
+          const statusData = snapStatus.data() || {};
+          if (statusData.status === "terlempar") {
+            alert("Sesi Anda terkunci karena keluar dari ujian sebelumnya! Silakan lapor ke Pengawas/Guru untuk mereset sesi Anda.");
+            return;
+          } else if (statusData.status === "sedang_mengerjakan") {
+            alert("Sesi Anda terdeteksi aktif! Silakan lapor ke Pengawas/Guru untuk pemulihan sesi.");
+            return;
+          } else if (statusData.status === "selesai") {
+            hapusProgresLokal(foundUjian.id, nisnKey);
+            alert("Anda sudah menyelesaikan ujian ini sebelumnya!");
+            return;
+          }
+        }
+
+        siswaAktif = { ...foundSiswa, nisn: nisnKey };
+        ujianAktif = { ...foundUjian, soal: listSoalRaw };
+
+        await setDoc(
+          statusDocRef,
+          {
+            ujianId: ujianAktif.id,
+            nisn: siswaAktif.nisn,
+            nama: siswaAktif.nama,
+            kelas: siswaAktif.kelas || "-",
+            status: "sedang_mengerjakan",
+            konfirmasiSiswaSelesai: false,
+            waktuMulai: new Date().toLocaleTimeString("id-ID", { hour12: false }),
+            updatedAt: serverTimestamp()
+          },
+          { merge: true }
+        );
+
+        mulaiUjianFull();
+
+      } catch (err) {
+        console.error("Login Error:", err);
+        alert("Gagal memproses login: " + err.message);
+      } finally {
+        isVerifyingLogin = false;
+        btnSubmit.disabled = false;
+        btnSubmit.innerHTML = `<i class="bi bi-box-arrow-in-right me-2"></i>Mulai Ujian`;
+      }
+    });
+
+    function shuffleArray(array) {
+      const arr = Array.isArray(array) ? [...array] : [];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function siapkanSoalAcak(originalListSoal) {
+      const sumberSoal = Array.isArray(originalListSoal) ? originalListSoal : [];
+      const acakSoal = shuffleArray(sumberSoal);
+
+      return acakSoal.map((s, idx) => {
+        const soalId = s.id || `SOAL_${idx}`;
+        const tipe = s.tipe || "pg";
+        const gambarUrl = bersihkanGambarDirectLink(s.gambarUrl);
+
+        if ((tipe === "pg" || tipe === "pg_kompleks") && s.opsi && typeof s.opsi === "object") {
+          const keysOpsi = Object.keys(s.opsi).filter(
+            (k) => s.opsi[k] !== undefined && s.opsi[k] !== null && String(s.opsi[k]).trim() !== ""
+          );
+          const urutanOpsi = shuffleArray(keysOpsi);
+          return { ...s, id: soalId, tipe, gambarUrl, urutanOpsi };
+        }
+
+        if (tipe === "mencocokkan" && Array.isArray(s.pasangan)) {
+          const urutanKanan = shuffleArray(s.pasangan.map((p) => p.kanan));
+          return { ...s, id: soalId, tipe, gambarUrl, urutanKanan };
+        }
+
+        return { ...s, id: soalId, tipe, gambarUrl };
+      });
+    }
+
+    function mulaiUjianFull() {
+      const docEl = document.documentElement;
+      if (docEl.requestFullscreen) {
+        docEl.requestFullscreen().catch(() => {});
+      } else if (docEl.webkitRequestFullscreen) {
+        docEl.webkitRequestFullscreen();
+      }
+
+      document.getElementById("sectionLogin").classList.add("d-none");
+      document.getElementById("sectionUjian").classList.remove("d-none");
+
+      const navInfo = document.getElementById("siswaNavInfo");
+      navInfo.innerText = `${siswaAktif.nama} (${siswaAktif.kelas || "-"})`;
+      navInfo.classList.remove("d-none");
+
+      document.getElementById("topbarBrandTitle").innerText = `${APP_IDENTITY} - Ruang Ujian`;
+      document.getElementById("topbarTimerBox").classList.remove("d-none");
+
+      document.getElementById("badgeMapelUjian").innerText = ujianAktif.mapel || "Ujian";
+      document.getElementById("infoJudulUjian").innerText = ujianAktif.judul || "";
+      document.getElementById("infoNamaSiswa").innerText = `NISN: ${siswaAktif.nisn}`;
+
+      const progresTersimpan = muatProgresLokal(ujianAktif.id, siswaAktif.nisn);
+      if (progresTersimpan && progresTersimpan.daftarSoalAcak.length === ujianAktif.soal.length) {
+        const kunciMap = new Map(ujianAktif.soal.map((asli, idx) => [asli.id || `SOAL_${idx}`, asli]));
+        daftarSoalAcak = progresTersimpan.daftarSoalAcak.map((s) => {
+          const asli = kunciMap.get(s.id) || {};
+          return {
+            ...asli,
+            ...s,
+            gambarUrl: bersihkanGambarDirectLink(s.gambarUrl || asli.gambarUrl)
+          };
+        });
+        jawabanSiswa = progresTersimpan.jawabanSiswa || {};
+        soalRagu = progresTersimpan.soalRagu || {};
+        indeksSoalAktif = Math.min(Math.max(0, progresTersimpan.indeksSoalAktif || 0), daftarSoalAcak.length - 1);
+        sisaDetik = (typeof progresTersimpan.sisaDetik === "number" && progresTersimpan.sisaDetik > 0)
+          ? progresTersimpan.sisaDetik
+          : parseInt(ujianAktif.durasi || 60, 10) * 60;
+      } else {
+        jawabanSiswa = {};
+        soalRagu = {};
+        daftarSoalAcak = siapkanSoalAcak(ujianAktif.soal);
+        indeksSoalAktif = 0;
+        sisaDetik = parseInt(ujianAktif.durasi || 60, 10) * 60;
+        simpanProgresLokal();
+      }
+
+      violationReported = false;
+      renderNavigasiSoal();
+      tampilkanSoalKe(indeksSoalAktif);
+      startTimer();
+
+      isExamActive = true;
+      pasangSistemKeamanan();
+      pasangListenerMonitoringGuru();
+    }
+
+    function pasangListenerMonitoringGuru() {
+      if (typeof unsubStatusPeserta === "function") {
+        unsubStatusPeserta();
+        unsubStatusPeserta = null;
+      }
+
+      const statusDocRef = doc(firestoreDb, "status_peserta", getStatusPesertaDocId(ujianAktif.id, siswaAktif.nisn));
+      unsubStatusPeserta = onSnapshot(statusDocRef, async (snapshot) => {
+        if (!isExamActive || isSubmitting || sedangKumpul) return;
+
+        if (!snapshot.exists()) {
+          isExamActive = false;
+          clearInterval(timerInterval);
+          hapusProgresLokal(ujianAktif.id, siswaAktif.nisn);
+          if (typeof unsubStatusPeserta === "function") {
+            unsubStatusPeserta();
+            unsubStatusPeserta = null;
+          }
+          if (document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          }
+          alert("Sesi ujian Anda telah direset dari awal oleh Pengawas/Guru. Silakan login kembali.");
+          window.location.reload();
+          return;
+        }
+
+        const val = snapshot.data() || {};
+        if (val.status === "selesai") {
+          isExamActive = false;
+          clearInterval(timerInterval);
+          alert("Pengawas/Guru telah mengakhiri sesi ujian Anda. Jawaban Anda saat ini otomatis dikumpulkan.");
+          await prosesKumpulJawaban({ diselesaikanPaksa: true });
+        }
+      }, (err) => {
+        console.warn("Listener status peserta terputus:", err);
+      });
+    }
+
+    window.addEventListener("pagehide", () => {
+      if (typeof unsubStatusPeserta === "function") {
+        unsubStatusPeserta();
+        unsubStatusPeserta = null;
+      }
+    });
+
+    function apakahSoalTerjawab(soal) {
+      const jwb = jawabanSiswa[soal.id];
+      if (!jwb) return false;
+      if (soal.tipe === "pg") return Boolean(jwb);
+      if (soal.tipe === "pg_kompleks") return Array.isArray(jwb) && jwb.length > 0;
+      if (soal.tipe === "mencocokkan" && Array.isArray(soal.pasangan)) {
+        return soal.pasangan.length > 0 && soal.pasangan.every(p => jwb[p.kiri] && jwb[p.kiri] !== "");
+      }
+      return false;
+    }
+
+    window.toggleRaguSoalAktif = function() {
+      const soal = daftarSoalAcak[indeksSoalAktif];
+      if (!soal) return;
+      const isChecked = document.getElementById("toggleRaguSoal")?.checked || false;
+      soalRagu[soal.id] = isChecked;
+      simpanProgresLokal();
+      renderNavigasiSoal();
+    };
+
+    function renderNavigasiSoal() {
+      const grid = document.getElementById("navigasiSoalGrid");
+      if (!grid) return;
+      grid.innerHTML = "";
+
+      daftarSoalAcak.forEach((soal, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn-nav-soal";
+        if (soalRagu[soal.id]) btn.classList.add("ragu");
+        else if (apakahSoalTerjawab(soal)) btn.classList.add("answered");
+        if (idx === indeksSoalAktif) btn.classList.add("current");
+        btn.innerText = idx + 1;
+        btn.onclick = () => tampilkanSoalKe(idx);
+        grid.appendChild(btn);
+      });
+    }
+
+    window.gantiSoal = function(delta) {
+      const target = indeksSoalAktif + delta;
+      if (target >= 0 && target < daftarSoalAcak.length) {
+        tampilkanSoalKe(target);
+      }
+    };
+
+    function tampilkanSoalKe(index) {
+      if (index < 0 || index >= daftarSoalAcak.length) return;
+      indeksSoalAktif = index;
+      simpanProgresLokal();
+      const s = daftarSoalAcak[index];
+
+      document.getElementById("labelNomorSoal").innerText = `Soal No. ${index + 1} dari ${daftarSoalAcak.length}`;
+
+      const badgeTipe = document.getElementById("badgeTipeSoal");
+      if (s.tipe === "pg_kompleks") {
+        badgeTipe.innerText = "Pilihan Ganda Kompleks";
+        badgeTipe.className = "badge bg-info text-dark px-3 py-2";
+        badgeTipe.style.backgroundColor = "";
+      } else if (s.tipe === "mencocokkan") {
+        badgeTipe.innerText = "Menjodohkan";
+        badgeTipe.className = "badge text-white px-3 py-2";
+        badgeTipe.style.backgroundColor = "#6f42c1";
+      } else {
+        badgeTipe.innerText = "Pilihan Ganda";
+        badgeTipe.className = "badge bg-secondary px-3 py-2";
+        badgeTipe.style.backgroundColor = "";
+      }
+
+      const toggleRagu = document.getElementById("toggleRaguSoal");
+      if (toggleRagu) {
+        toggleRagu.checked = Boolean(soalRagu[s.id]);
+      }
+
+      const wadahGambar = document.getElementById("wadahGambarSoal");
+      const linkGambarBersih = bersihkanGambarDirectLink(s.gambarUrl);
+      if (linkGambarBersih) {
+        wadahGambar.classList.remove("d-none");
+        wadahGambar.innerHTML = "";
+        const imgEl = document.createElement("img");
+        imgEl.src = linkGambarBersih;
+        imgEl.className = "img-fluid rounded border shadow-sm";
+        imgEl.style.maxHeight = "280px";
+        imgEl.alt = "Gambar Soal";
+        imgEl.addEventListener("error", () => {
+          wadahGambar.innerHTML = `<div class="alert alert-warning small mb-0">Gagal memuat gambar soal.</div>`;
+        }, { once: true });
+        wadahGambar.appendChild(imgEl);
+      } else {
+        wadahGambar.classList.add("d-none");
+        wadahGambar.innerHTML = "";
+      }
+
+      document.getElementById("teksPertanyaanSoal").innerHTML = formatTeksBarisBaru(s.pertanyaan || "");
+
+      const wadahOpsi = document.getElementById("wadahOpsiSoal");
+      wadahOpsi.innerHTML = "";
+
+      const labelDisplay = ["A", "B", "C", "D", "E"];
+
+      if (s.tipe === "pg") {
+        const urutan = s.urutanOpsi || Object.keys(s.opsi || {});
+        const jawabanTerpilih = jawabanSiswa[s.id] || "";
+
+        urutan.forEach((keyAsli, optIdx) => {
+          const hurufTampil = labelDisplay[optIdx] || keyAsli;
+          const isSelected = jawabanTerpilih === keyAsli;
+
+          const card = document.createElement("label");
+          card.className = `opsi-card ${isSelected ? "selected" : ""}`;
+          card.innerHTML = `
+            <input class="form-check-input mt-1 flex-shrink-0" type="radio" name="radio_${escapeAttr(s.id)}" value="${escapeAttr(keyAsli)}" ${isSelected ? "checked" : ""}>
+            <div class="fs-6 teks-soal-format">
+              <strong>${escapeAttr(hurufTampil)}.</strong> ${formatTeksBarisBaru(s.opsi[keyAsli] || "")}
+            </div>
+          `;
+          card.querySelector("input").addEventListener("change", () => {
+            jawabanSiswa[s.id] = keyAsli;
+            simpanProgresLokal();
+            tampilkanSoalKe(indeksSoalAktif);
+          });
+          wadahOpsi.appendChild(card);
+        });
+      } else if (s.tipe === "pg_kompleks") {
+        const info = document.createElement("p");
+        info.className = "small text-primary fw-bold mb-1";
+        info.innerHTML = `<i class="bi bi-info-circle me-1"></i>Pilih satu atau lebih jawaban yang benar:`;
+        wadahOpsi.appendChild(info);
+
+        const urutan = s.urutanOpsi || Object.keys(s.opsi || {});
+        const arrTerpilih = Array.isArray(jawabanSiswa[s.id]) ? jawabanSiswa[s.id] : [];
+
+        urutan.forEach((keyAsli, optIdx) => {
+          const hurufTampil = labelDisplay[optIdx] || keyAsli;
+          const isChecked = arrTerpilih.includes(keyAsli);
+
+          const card = document.createElement("label");
+          card.className = `opsi-card ${isChecked ? "selected" : ""}`;
+          card.innerHTML = `
+            <input class="form-check-input mt-1 flex-shrink-0" type="checkbox" value="${escapeAttr(keyAsli)}" ${isChecked ? "checked" : ""}>
+            <div class="fs-6 teks-soal-format">
+              <strong>${escapeAttr(hurufTampil)}.</strong> ${formatTeksBarisBaru(s.opsi[keyAsli] || "")}
+            </div>
+          `;
+          card.querySelector("input").addEventListener("change", (ev) => {
+            const setJwb = new Set(Array.isArray(jawabanSiswa[s.id]) ? jawabanSiswa[s.id] : []);
+            if (ev.target.checked) setJwb.add(keyAsli);
+            else setJwb.delete(keyAsli);
+            jawabanSiswa[s.id] = Array.from(setJwb);
+            simpanProgresLokal();
+            tampilkanSoalKe(indeksSoalAktif);
+          });
+          wadahOpsi.appendChild(card);
+        });
+      } else if (s.tipe === "mencocokkan" && Array.isArray(s.pasangan)) {
+        const info = document.createElement("p");
+        info.className = "small text-primary fw-bold mb-2";
+        info.innerHTML = `<i class="bi bi-info-circle me-1"></i>Jodohkan pernyataan di kiri dengan pasangan yang tepat di kanan:`;
+        wadahOpsi.appendChild(info);
+
+        const mapJwb = (jawabanSiswa[s.id] && typeof jawabanSiswa[s.id] === "object") ? jawabanSiswa[s.id] : {};
+        const listKanan = s.urutanKanan || s.pasangan.map(p => p.kanan);
+
+        s.pasangan.forEach((p, pIdx) => {
+          const row = document.createElement("div");
+          row.className = "row align-items-center g-2 p-2 rounded border bg-light";
+          const valSekarang = mapJwb[p.kiri] || "";
+
+          row.innerHTML = `
+            <div class="col-md-6 fw-semibold teks-soal-format">${pIdx + 1}. ${formatTeksBarisBaru(p.kiri || "")}</div>
+            <div class="col-md-6">
+              <select class="form-select">
+                <option value="">-- Pilih Pasangan --</option>
+                ${listKanan.map(k => `<option value="${escapeAttr(k)}" ${valSekarang === k ? "selected" : ""}>${escapeAttr(k)}</option>`).join("")}
+              </select>
+            </div>
+          `;
+          row.querySelector("select").addEventListener("change", (ev) => {
+            if (!jawabanSiswa[s.id] || typeof jawabanSiswa[s.id] !== "object") {
+              jawabanSiswa[s.id] = {};
+            }
+            jawabanSiswa[s.id][p.kiri] = ev.target.value;
+            simpanProgresLokal();
+            renderNavigasiSoal();
+          });
+          wadahOpsi.appendChild(row);
+        });
+      }
+
+      document.getElementById("btnPrevSoal").disabled = index === 0;
+      document.getElementById("btnNextSoal").disabled = index === daftarSoalAcak.length - 1;
+
+      renderNavigasiSoal();
+    }
+
+    function updateTampilanTimer() {
+      const jam = Math.floor(sisaDetik / 3600);
+      const menit = Math.floor((sisaDetik % 3600) / 60);
+      const detik = sisaDetik % 60;
+      document.getElementById("timerCountdown").innerText =
+        `${String(jam).padStart(2, '0')}:${String(menit).padStart(2, '0')}:${String(detik).padStart(2, '0')}`;
+    }
+
+    function startTimer() {
+      if (timerInterval) clearInterval(timerInterval);
+      updateTampilanTimer();
+      timerInterval = setInterval(() => {
+        sisaDetik--;
+        if (sisaDetik <= 0) {
+          clearInterval(timerInterval);
+          alert("Waktu ujian telah habis! Sistem akan otomatis mengumpulkan jawaban Anda.");
+          prosesKumpulJawaban({ waktuHabis: true });
+        } else {
+          updateTampilanTimer();
+          if (sisaDetik % 10 === 0) {
+            simpanProgresLokal();
+          }
+        }
+      }, 1000);
+    }
+
+    let securityListenersAttached = false;
+    function pasangSistemKeamanan() {
+      if (securityListenersAttached) return;
+      securityListenersAttached = true;
+
+      document.addEventListener("fullscreenchange", handleViolation);
+      document.addEventListener("webkitfullscreenchange", handleViolation);
+      window.addEventListener("blur", handleViolation);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) handleViolation();
+      });
+    }
+
+    async function handleViolation() {
+      if (!isExamActive || isSubmitting || sedangKumpul || violationReported) return;
+      const now = Date.now();
+      if (now - lastViolationAt < 1200) return;
+
+      const isFull = document.fullscreenElement || document.webkitFullscreenElement;
+      if (!isFull || document.hidden) {
+        lastViolationAt = now;
+        warningTotal--;
+        document.getElementById("warningCount").innerText = warningTotal;
+
+        if (warningTotal <= 0) {
+          violationReported = true;
+          isExamActive = false;
+          clearInterval(timerInterval);
+          if (typeof unsubStatusPeserta === "function") {
+            unsubStatusPeserta();
+            unsubStatusPeserta = null;
+          }
+          document.getElementById("warningOverlay").classList.add("d-none");
+
+          const statusDocRef = doc(firestoreDb, "status_peserta", getStatusPesertaDocId(ujianAktif.id, siswaAktif.nisn));
+          await setDoc(statusDocRef, {
+            status: "terlempar",
+            waktuTerlempar: new Date().toLocaleTimeString("id-ID", { hour12: false }),
+            updatedAt: serverTimestamp()
+          }, { merge: true }).catch(() => {});
+
+          alert("Anda telah melanggar batas kesempatan keluar dari ujian! Sesi Anda dikunci. Silakan lapor ke Pengawas untuk penanganan lebih lanjut.");
+          window.location.reload();
+        } else {
+          document.getElementById("warningOverlay").classList.remove("d-none");
+        }
+      }
+    }
+
+    function hitungJumlahSoalTerjawab() {
+      let terjawab = 0;
+      daftarSoalAcak.forEach(s => {
+        if (apakahSoalTerjawab(s)) terjawab++;
+      });
+      return { terjawab, total: daftarSoalAcak.length };
+    }
+
+    function setStatusTombolKirim(sedangProses) {
+      const btnBuka = document.getElementById("btnBukaKonfirmasiSelesai");
+      const btnKirim = document.getElementById("btnKonfirmasiKirimUjian");
+      if (btnBuka) {
+        btnBuka.disabled = sedangProses;
+      }
+      if (btnKirim) {
+        btnKirim.disabled = sedangProses || !document.getElementById("cekPernyataanSelesai")?.checked;
+        if (sedangProses) {
+          btnKirim.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Mengirim...`;
+        } else {
+          btnKirim.innerHTML = `<i class="bi bi-send-check-fill me-1"></i>Kirim &amp; Selesaikan Ujian`;
+        }
+      }
+    }
+
+    async function prosesKumpulJawaban(opsiStatus = {}) {
+      if (sedangKumpul || isSubmitting) return;
+      sedangKumpul = true;
+      isSubmitting = true;
+      setStatusTombolKirim(true);
+
+      let totalPoinDiperoleh = 0;
+      const totalSoal = daftarSoalAcak.length;
+
+      daftarSoalAcak.forEach(s => {
+        const tipe = s.tipe || "pg";
+        const jwb = jawabanSiswa[s.id];
+
+        if (tipe === "pg") {
+          if (jwb && jwb === s.kunci) {
+            totalPoinDiperoleh += 1;
+          }
+        } else if (tipe === "pg_kompleks") {
+          const checkedVals = Array.isArray(jwb) ? jwb : [];
+          const kunciArr = Array.isArray(s.kunci) ? s.kunci : [s.kunci];
+
+          if (kunciArr.length > 0) {
+            let benarCount = 0;
+            let salahCount = 0;
+
+            checkedVals.forEach(v => {
+              if (kunciArr.includes(v)) benarCount++;
+              else salahCount++;
+            });
+
+            let skorSoal = (benarCount - salahCount) / kunciArr.length;
+            if (skorSoal < 0) skorSoal = 0;
+            totalPoinDiperoleh += skorSoal;
+          }
+        } else if (tipe === "mencocokkan" && Array.isArray(s.pasangan) && s.pasangan.length > 0) {
+          const mapJwb = (jwb && typeof jwb === "object") ? jwb : {};
+          let pasanganBenar = 0;
+
+          s.pasangan.forEach(p => {
+            if (mapJwb[p.kiri] && mapJwb[p.kiri] === p.kanan) {
+              pasanganBenar++;
+            }
+          });
+
+          totalPoinDiperoleh += pasanganBenar / s.pasangan.length;
+        }
+      });
+
+      const nilaiAkhir = totalSoal > 0 ? Math.round((totalPoinDiperoleh / totalSoal) * 100) : 0;
+      const waktuSelesaiStr = new Date().toLocaleString("id-ID");
+      const waktuJamStr = new Date().toLocaleTimeString("id-ID", { hour12: false });
+
+      const payloadHasil = {
+        nisn: String(siswaAktif.nisn || ""),
+        nama: String(siswaAktif.nama || "-"),
+        kelas: String(siswaAktif.kelas || "-"),
+        ujianId: String(ujianAktif.id || ""),
+        kodeUjian: String(ujianAktif.id || ""),
+        mapel: String(ujianAktif.mapel || ""),
+        judul: String(ujianAktif.judul || ""),
+        nilai: Number.isFinite(nilaiAkhir) ? nilaiAkhir : 0,
+        konfirmasiSiswaSelesai: Boolean(opsiStatus.konfirmasiSiswaSelesai),
+        waktuSelesai: String(waktuSelesaiStr || "")
+      };
+
+      const payloadStatus = {
+        status: "selesai",
+        nilai: nilaiAkhir,
+        waktuSelesai: waktuJamStr,
+        konfirmasiSiswaSelesai: Boolean(opsiStatus.konfirmasiSiswaSelesai),
+        ...(opsiStatus.konfirmasiSiswaSelesai ? { waktuKonfirmasiSelesai: waktuJamStr } : {}),
+        ...(opsiStatus.diselesaikanPaksa ? { diselesaikanPaksa: true } : {})
+      };
+
+      try {
+        await simpanJawabanFirestore(payloadHasil, payloadStatus, opsiStatus);
+
+        isExamActive = false;
+        clearInterval(timerInterval);
+        if (typeof unsubStatusPeserta === "function") {
+          unsubStatusPeserta();
+          unsubStatusPeserta = null;
+        }
+        if (modalKonfirmasiInstance) {
+          modalKonfirmasiInstance.hide();
+        }
+        hapusProgresLokal(ujianAktif.id, siswaAktif.nisn);
+
+        alert("Ujian Selesai! Jawaban Anda telah berhasil dikirim dan tercatat di sistem.");
+        if (document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+        window.location.reload();
+      } catch (e) {
+        console.error("Gagal simpan nilai:", e);
+        sedangKumpul = false;
+        isSubmitting = false;
+        setStatusTombolKirim(false);
+        alert("Pengiriman sempat tertunda karena jaringan. Jawaban Anda tetap aman di perangkat ini - silakan coba kirim kembali.");
+      }
+    }
+
+    const cekPernyataan = document.getElementById("cekPernyataanSelesai");
+    const btnKonfirmasiKirim = document.getElementById("btnKonfirmasiKirimUjian");
+
+    cekPernyataan.addEventListener("change", () => {
+      btnKonfirmasiKirim.disabled = !cekPernyataan.checked || sedangKumpul;
+    });
+
+    btnKonfirmasiKirim.addEventListener("click", async () => {
+      if (!cekPernyataan.checked || sedangKumpul || isSubmitting) return;
+      await prosesKumpulJawaban({ konfirmasiSiswaSelesai: true });
+    });
+
+    window.kembaliKeFullscreen = function() {
+      const docEl = document.documentElement;
+      if (docEl.requestFullscreen) {
+        docEl.requestFullscreen().catch(() => {});
+      } else if (docEl.webkitRequestFullscreen) {
+        docEl.webkitRequestFullscreen();
+      }
+      document.getElementById("warningOverlay").classList.add("d-none");
+    };
+
+    window.konfirmasiSelesaiUjian = function() {
+      if (sedangKumpul || isSubmitting) return;
+      const { terjawab, total } = hitungJumlahSoalTerjawab();
+      const belumDijawab = total - terjawab;
+      const jumlahRagu = daftarSoalAcak.filter(s => Boolean(soalRagu[s.id])).length;
+
+      const infoUtama = belumDijawab > 0
+        ? `<i class="bi bi-exclamation-circle text-danger me-1"></i> Terjawab: <strong>${terjawab} dari ${total} soal</strong> (Masih ada <strong>${belumDijawab} soal</strong> belum dijawab).`
+        : `<i class="bi bi-check-circle-fill text-success me-1"></i> Seluruh soal (<strong>${terjawab} dari ${total} soal</strong>) sudah terisi.`;
+
+      const infoRagu = jumlahRagu > 0
+        ? `<div class="mt-2 text-warning-emphasis fw-semibold"><i class="bi bi-question-circle-fill text-warning me-1"></i>Terdapat <strong>${jumlahRagu} soal</strong> ditandai ragu-ragu.</div>`
+        : "";
+
+      const infoEl = document.getElementById("ringkasanJawabInfo");
+      infoEl.innerHTML = infoUtama + infoRagu;
+
+      cekPernyataan.checked = false;
+      btnKonfirmasiKirim.disabled = true;
+      btnKonfirmasiKirim.innerHTML = `<i class="bi bi-send-check-fill me-1"></i>Kirim &amp; Selesaikan Ujian`;
+
+      const modalEl = document.getElementById("modalKonfirmasiSelesai");
+      modalKonfirmasiInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+      modalKonfirmasiInstance.show();
+    };
+  </script>
+</body>
+</html>
