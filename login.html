@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Login Admin &amp; Guru - CBT SMAN 1 TARAJU - SERVER 2</title>
+  <title>Login Admin &amp; Guru - CBT SMAN 1 TARAJU - SMANTAR SERVER 2</title>
   <!-- Bootstrap 5 CSS -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <!-- Bootstrap Icons -->
@@ -34,7 +34,7 @@
         <i class="bi bi-mortarboard-fill fs-1"></i>
       </div>
       <h4 class="fw-bold mb-1">CBT SMAN 1 TARAJU</h4>
-      <small class="opacity-75 fw-semibold">PORTAL ADMIN &amp; GURU - SERVER 2</small>
+      <small class="opacity-75 fw-semibold">PORTAL ADMIN &amp; GURU - SMANTAR SERVER 2</small>
     </div>
 
     <div class="card-body p-4 bg-white">
@@ -79,7 +79,7 @@
   <!-- Bootstrap 5 JS Bundle -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
-  <!-- Firebase Auth & Firestore Login Logic (SERVER 2) -->
+  <!-- Firebase Auth & Realtime Database Login Logic (SMANTAR SERVER 2) -->
   <script type="module">
     import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import {
@@ -88,15 +88,16 @@
       signOut
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import {
-      getFirestore,
-      doc,
-      getDoc
-    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+      getDatabase,
+      ref,
+      get
+    } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
-    const SERVER_LABEL = "SERVER 2";
+    const SERVER_IDENTITY = "SMANTAR SERVER 2";
     const firebaseConfig = {
       apiKey: "AIzaSyD1QvNJK34XChA7-IXF7BSo2_8y4K9k1Dk",
       authDomain: "cbtsmantar12.firebaseapp.com",
+      databaseURL: "https://cbtsmantar12-default-rtdb.asia-southeast1.firebasedatabase.app",
       projectId: "cbtsmantar12",
       storageBucket: "cbtsmantar12.firebasestorage.app",
       messagingSenderId: "37721652849",
@@ -106,7 +107,7 @@
 
     const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
     const auth = getAuth(app);
-    const db = getFirestore(app);
+    const rtdb = getDatabase(app);
 
     const formLogin = document.getElementById("formLoginStaff");
     const emailInput = document.getElementById("loginEmail");
@@ -151,8 +152,8 @@
         const cred = await signInWithEmailAndPassword(auth, email, password);
         const user = cred.user;
 
-        const userSnap = await getDoc(doc(db, "pengguna", user.uid));
-        const profil = userSnap.exists() ? userSnap.data() : {};
+        const userSnap = await get(ref(rtdb, `pengguna/${user.uid}`));
+        const profil = userSnap.exists() ? (userSnap.val() || {}) : {};
         const role = String(profil.role || profil.peran || "guru").toLowerCase().trim();
         const nama = profil.nama || profil.displayName || user.email || "Pengguna";
 
@@ -161,7 +162,7 @@
           email: user.email,
           nama,
           role,
-          server: SERVER_LABEL,
+          server: SERVER_IDENTITY,
           mapel: profil.mapel || "",
           kelasAmpu: profil.kelasAmpu || [],
           loggedInAt: Date.now()
