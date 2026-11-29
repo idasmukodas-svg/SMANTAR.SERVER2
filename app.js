@@ -125,7 +125,7 @@ function terapkanStatusModeUjianUI(aktif) {
       tabMonitoring.classList.remove("d-none");
     }
   }
-}
+
 window.muatModeUjianAktif = async function(forceReload = false) {
   if (!forceReload) {
     try {
