@@ -101,7 +101,7 @@ function terapkanStatusModeUjianUI(aktif) {
   }
 }
 
-    if (!bannerGuru)
+ if (!bannerGuru) {
   bannerGuru = document.createElement("div");
   bannerGuru.id = "bannerModeUjianGuru";
   bannerGuru.className = "alert alert-warning border-warning shadow-sm my-3";
@@ -114,14 +114,10 @@ function terapkanStatusModeUjianUI(aktif) {
   `;
   const mainContainer = document.querySelector(".container, .container-fluid, main") || document.body;
   mainContainer.prepend(bannerGuru);
-
- else if (bannerGuru) 
-    bannerGuru.classList.remove("d-none");
-  } else {
-    if (bannerGuru) {
-      bannerGuru.classList.add("d-none");
-    }
-    const tabMonitoring = document.querySelector('[data-bs-target="#contentMonitoring"], #tabMonitoring, [href="#contentMonitoring"]');
+} else {
+  bannerGuru.classList.remove("d-none");
+}
+const tabMonitoring = document.querySelector('[data-bs-target="#contentMonitoring"], #tabMonitoring, [href="#contentMonitoring"]');
     if (tabMonitoring) {
       tabMonitoring.classList.remove("d-none");
     }
