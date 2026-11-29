@@ -3,45 +3,45 @@
    Siap dikloning ke 3 repo (ganti firebaseConfig & identitas per tingkat)
    =================================================== */
 
-import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getAuth, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import {
-  getFirestore,
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  collection,
+  getAuth,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import {
+  getDatabase,
+  ref,
+  get,
+  set,
+  update,
+  remove,
+  onValue,
   query,
-  where,
-  getDocs,
-  writeBatch,
+  orderByChild,
+  equalTo,
   serverTimestamp
-} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
-// ===================================================
-// [KONFIGURASI PER REPO / PER TINGKAT UJIAN]
-// Ganti TINGKAT_AKTIF ("X", "XI", atau "XII") dan firebaseConfig sesuai repo
-// ===================================================
-// Konfigurasi Identitas & Firebase - CBT SMAN 1 TARAJU (SERVER 2)
-const TINGKAT_AKTIF = "ALL";
-const SERVER_LABEL = "SERVER 2";
-const APP_IDENTITY = `CBT SMAN 1 TARAJU - ${SERVER_LABEL}`;
-
-window.TINGKAT_AKTIF = TINGKAT_AKTIF;
-window.SERVER_LABEL = SERVER_LABEL;
+const APP_IDENTITY = "CBT SMAN 1 TARAJU - SMANTAR SERVER 2";
 window.APP_IDENTITY = APP_IDENTITY;
 
 export const firebaseConfig = {
   apiKey: "AIzaSyD1QvNJK34XChA7-IXF7BSo2_8y4K9k1Dk",
   authDomain: "cbtsmantar12.firebaseapp.com",
+  databaseURL: "https://cbtsmantar12-default-rtdb.asia-southeast1.firebasedatabase.app",
   projectId: "cbtsmantar12",
   storageBucket: "cbtsmantar12.firebasestorage.app",
   messagingSenderId: "37721652849",
   appId: "1:37721652849:web:d56163e0631c53aee525d0",
   measurementId: "G-QQLNSBW5Q0"
 };
+
+const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const rtdb = getDatabase(app);
+window.rtdb = rtdb;
 
 if (typeof window.syncIdentitasTingkatUI === "function") {
   window.syncIdentitasTingkatUI();
