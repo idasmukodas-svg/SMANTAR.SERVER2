@@ -350,7 +350,6 @@ function isUserAdmin(sessionObj) {
   const role = String(s.role || "").toLowerCase().trim();
   return role === "admin" || role === "superadmin" || role === "kepsek";
 }
-
 window.isUserAdmin = isUserAdmin;
 
 function renderUserInfoNav() {
