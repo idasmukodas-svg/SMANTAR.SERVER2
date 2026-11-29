@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title id="pageTitleSiswa">Ujian Online - Portal Siswa CBT SMAN 1 TARAJU - KELAS XII</title>
+  <title id="pageTitleSiswa">Ujian Online - Portal Siswa CBT SMAN 1 TARAJU - SERVER 2</title>
   <!-- Bootstrap 5 CSS -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
@@ -116,7 +116,7 @@
     <div class="container-fluid d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div class="d-flex align-items-center gap-2">
         <i class="bi bi-journal-check fs-4"></i>
-        <span class="fw-bold fs-5" id="topbarBrandTitle">CBT SMAN 1 TARAJU - Portal Siswa</span>
+        <span class="fw-bold fs-5" id="topbarBrandTitle">CBT SMAN 1 TARAJU - SERVER 2 - Portal Siswa</span>
       </div>
       <div class="d-flex align-items-center gap-3">
         <span id="siswaNavInfo" class="fw-semibold text-white small d-none"></span>
@@ -134,7 +134,7 @@
         <div class="card border-0 shadow-lg rounded-3">
           <div class="card-header bg-primary text-white text-center py-3">
             <h5 class="fw-bold mb-0"><i class="bi bi-person-check me-2"></i>Masuk Ujian CBT</h5>
-            <small class="opacity-75" id="labelTingkatLogin">SMAN 1 TARAJU - KELAS XII</small>
+            <small class="opacity-75" id="labelTingkatLogin">SMAN 1 TARAJU - SERVER 2</small>
           </div>
           <div class="card-body p-4">
             <form id="formLoginSiswa">
@@ -144,7 +144,7 @@
               </div>
               <div class="mb-3">
                 <label class="form-label fw-bold">Token Ujian</label>
-                <input type="text" id="inputToken" class="form-control form-control-lg text-uppercase fw-bold" placeholder="Contoh: XII7Y2Z" required>
+                <input type="text" id="inputToken" class="form-control form-control-lg text-uppercase fw-bold" placeholder="Contoh: X7Y2Z" required>
               </div>
               <div class="alert alert-info small mb-3">
                 <i class="bi bi-shield-lock-fill me-1"></i> Ujian menggunakan mode <strong>Layar Penuh (Fullscreen)</strong>. Jika Anda terlempar atau keluar aplikasi karena kendala teknis, silakan lapor ke <strong>Pengawas/Guru</strong> untuk pemulihan sesi.
@@ -265,7 +265,7 @@
   <!-- External Libraries -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
-  <!-- Cloud Firestore Logic (SMAN 1 TARAJU - KELAS XII) -->
+  <!-- Cloud Firestore Logic (SMAN 1 TARAJU - SERVER 2) -->
   <script type="module">
     import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
@@ -282,8 +282,8 @@
       serverTimestamp
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-    const TINGKAT_AKTIF = "XII";
-    const APP_IDENTITY = `CBT SMAN 1 TARAJU - KELAS ${TINGKAT_AKTIF}`;
+    const SERVER_LABEL = "SERVER 2";
+    const APP_IDENTITY = `CBT SMAN 1 TARAJU - ${SERVER_LABEL}`;
 
     const firebaseConfig = {
       apiKey: "AIzaSyD1QvNJK34XChA7-IXF7BSo2_8y4K9k1Dk",
@@ -320,19 +320,19 @@
     let unsubStatusPeserta = null;
     let modalKonfirmasiInstance = null;
 
-    function sinkronkanIdentitasTingkatSiswa() {
+    function sinkronkanIdentitasServerSiswa() {
       document.title = `Ujian Online - Portal Siswa ${APP_IDENTITY}`;
       const elTitle = document.getElementById("pageTitleSiswa");
       if (elTitle) elTitle.textContent = `Ujian Online - Portal Siswa ${APP_IDENTITY}`;
       const elBrand = document.getElementById("topbarBrandTitle");
       if (elBrand && !isExamActive) elBrand.textContent = `${APP_IDENTITY} - Portal Siswa`;
       const elSub = document.getElementById("labelTingkatLogin");
-      if (elSub) elSub.textContent = `SMAN 1 TARAJU - KELAS ${TINGKAT_AKTIF}`;
+      if (elSub) elSub.textContent = `SMAN 1 TARAJU - ${SERVER_LABEL}`;
       const elNisn = document.getElementById("inputNisn");
-      if (elNisn) elNisn.placeholder = `YAKIN KELAS ${TINGKAT_AKTIF}? MASUKKAN NISN`;
+      if (elNisn) elNisn.placeholder = "Masukkan NISN Siswa";
     }
 
-    sinkronkanIdentitasTingkatSiswa();
+    sinkronkanIdentitasServerSiswa();
 
     function sanitizeFsId(rawId) {
       return String(rawId || "").trim().replace(/[.#$\[\]\/]/g, "_") || "item";
@@ -367,15 +367,15 @@
     }
 
     function getStorageKeySesi(ujianId, nisn) {
-      return `cbt_smantar_sesi_${sanitizeFsId(ujianId)}_${sanitizeFsId(nisn)}`;
+      return `cbt_smantar_s2_sesi_${sanitizeFsId(ujianId)}_${sanitizeFsId(nisn)}`;
     }
 
     function getStorageKeyBankSoal(ujianId) {
-      return `cbt_smantar_bank_${sanitizeFsId(ujianId)}_fs`;
+      return `cbt_smantar_s2_bank_${sanitizeFsId(ujianId)}_fs`;
     }
 
     function getStorageKeyUjianToken(tokenInput) {
-      return `cbt_smantar_ujian_token_${sanitizeFsId(tokenInput)}`;
+      return `cbt_smantar_s2_ujian_token_${sanitizeFsId(tokenInput)}`;
     }
 
     function bersihkanSoalUntukStorage(listSoal) {
@@ -558,19 +558,25 @@
 
     function cekKelasTargetSiswa(targetKelas, kelasSiswa) {
       if (!targetKelas) return true;
-      const kSiswa = String(kelasSiswa || "").toLowerCase().trim();
-      const targets = Array.isArray(targetKelas)
-        ? targetKelas.map(k => String(k).toLowerCase().trim())
-        : [String(targetKelas).toLowerCase().trim()];
+      const norm = (val) =>
+        String(val || "")
+          .trim()
+          .toLowerCase()
+          .replace(/[\s\-_]+/g, ".")
+          .replace(/^([a-z]+)\.?0+(\d+)$/, "$1.$2");
 
-      if (targets.includes("semua") || targets.includes("semua kelas") || targets.includes("")) return true;
+      const kSiswa = norm(kelasSiswa);
+      const rawTargets = Array.isArray(targetKelas) ? targetKelas : [targetKelas];
+      const targets = rawTargets.map(norm);
+
+      if (targets.includes("semua") || targets.includes("semua.kelas") || targets.includes("")) return true;
       return targets.includes(kSiswa);
     }
 
     async function cariDataSiswaFirestore(nisnInput) {
       const cleanId = sanitizeFsId(nisnInput);
       try {
-        const cachedRaw = sessionStorage.getItem(`cbt_smantar_siswa_${cleanId}`);
+        const cachedRaw = sessionStorage.getItem(`cbt_smantar_s2_siswa_${cleanId}`);
         if (cachedRaw) {
           const parsed = JSON.parse(cachedRaw);
           if (parsed && parsed.id === cleanId) return parsed;
@@ -581,7 +587,7 @@
       if (directSnap.exists()) {
         const dataSiswa = { id: directSnap.id, ...directSnap.data() };
         try {
-          sessionStorage.setItem(`cbt_smantar_siswa_${cleanId}`, JSON.stringify(dataSiswa));
+          sessionStorage.setItem(`cbt_smantar_s2_siswa_${cleanId}`, JSON.stringify(dataSiswa));
         } catch (_) {}
         return dataSiswa;
       }
@@ -655,19 +661,6 @@
           return;
         }
 
-        const normKelas = (val) =>
-          String(val || "")
-            .trim()
-            .toUpperCase()
-            .replace(/[\s\-_]+/g, ".")
-            .replace(/^([A-Z]+)\.?0+(\d+)$/, "$1.$2");
-
-        const kelasSiswaNorm = normKelas(foundSiswa.kelas);
-        if (kelasSiswaNorm && !kelasSiswaNorm.startsWith(`${TINGKAT_AKTIF}.`) && kelasSiswaNorm !== TINGKAT_AKTIF) {
-          alert(`NISN ini tercatat di kelas ${foundSiswa.kelas || "-"}, bukan untuk portal KELAS ${TINGKAT_AKTIF}. Silakan buka portal ujian sesuai tingkat kelas Anda.`);
-          return;
-        }
-
         if (!cekKelasTargetSiswa(foundUjian.kelasTarget, foundSiswa.kelas)) {
           alert(`Maaf, ujian ini tidak dijadwalkan untuk kelas Anda (${foundSiswa.kelas || "-"}).`);
           return;
@@ -708,6 +701,7 @@
             nisn: siswaAktif.nisn,
             nama: siswaAktif.nama,
             kelas: siswaAktif.kelas || "-",
+            server: SERVER_LABEL,
             status: "sedang_mengerjakan",
             konfirmasiSiswaSelesai: false,
             waktuMulai: new Date().toLocaleTimeString("id-ID", { hour12: false }),
@@ -1219,6 +1213,7 @@
         kodeUjian: String(ujianAktif.id || ""),
         mapel: String(ujianAktif.mapel || ""),
         judul: String(ujianAktif.judul || ""),
+        server: SERVER_LABEL,
         nilai: Number.isFinite(nilaiAkhir) ? nilaiAkhir : 0,
         konfirmasiSiswaSelesai: Boolean(opsiStatus.konfirmasiSiswaSelesai),
         waktuSelesai: String(waktuSelesaiStr || "")
