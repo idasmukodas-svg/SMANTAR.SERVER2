@@ -24,10 +24,13 @@ import {
 // [KONFIGURASI PER REPO / PER TINGKAT UJIAN]
 // Ganti TINGKAT_AKTIF ("X", "XI", atau "XII") dan firebaseConfig sesuai repo
 // ===================================================
-const TINGKAT_AKTIF = "XII";
-const APP_IDENTITY = `CBT SMAN 1 TARAJU - KELAS ${TINGKAT_AKTIF}`;
+// Konfigurasi Identitas & Firebase - CBT SMAN 1 TARAJU (SERVER 2)
+const TINGKAT_AKTIF = "ALL";
+const SERVER_LABEL = "SERVER 2";
+const APP_IDENTITY = `CBT SMAN 1 TARAJU - ${SERVER_LABEL}`;
 
 window.TINGKAT_AKTIF = TINGKAT_AKTIF;
+window.SERVER_LABEL = SERVER_LABEL;
 window.APP_IDENTITY = APP_IDENTITY;
 
 export const firebaseConfig = {
