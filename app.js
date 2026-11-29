@@ -361,6 +361,61 @@ function renderUserInfoNav() {
     userDisplayName.innerHTML = `<i class="bi bi-person-circle me-1"></i> ${escapeHtml(session.nama || session.email || "")} (${escapeHtml(labelRole)})`;
   }
 }
+function normalisasiDetailAmpuan(userObj) {
+  const u = userObj || {};
+  const hasil = {};
+
+  if (u.detailAmpuan && typeof u.detailAmpuan === "object" && !Array.isArray(u.detailAmpuan)) {
+    Object.entries(u.detailAmpuan).forEach(([mapel, kelasList]) => {
+      const namaMapel = String(mapel || "").trim();
+      if (!namaMapel) return;
+      hasil[namaMapel] = normalisasiArrayKelas(kelasList);
+    });
+  }
+
+  return hasil;
+}
+
+function getKelasDiampuGuru(sessionObj) {
+  const s = sessionObj || window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
+  if (isUserAdmin(s)) {
+    return normalisasiArrayKelas((window.daftarKelas || []).map((k) => k.nama || k));
+  }
+
+  const detail = normalisasiDetailAmpuan(s);
+  const dariDetail = Object.values(detail).flat();
+  if (dariDetail.length > 0) {
+    return normalisasiArrayKelas(dariDetail);
+  }
+
+  const fallbackList = Array.isArray(s.kelasDiampu)
+    ? s.kelasDiampu
+    : (Array.isArray(s.kelas) ? s.kelas : (s.kelas ? [s.kelas] : []));
+
+  return normalisasiArrayKelas(fallbackList);
+}
+
+function getKelasAmpuanUntukMapel(sessionObj, namaMapel) {
+  const s = sessionObj || window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
+  if (isUserAdmin(s)) {
+    return normalisasiArrayKelas((window.daftarKelas || []).map((k) => k.nama || k));
+  }
+
+  const detail = normalisasiDetailAmpuan(s);
+  const targetMapel = String(namaMapel || "").trim().toLowerCase();
+  if (targetMapel) {
+    const entryKey = Object.keys(detail).find((k) => k.toLowerCase() === targetMapel);
+    if (entryKey) {
+      return normalisasiArrayKelas(detail[entryKey]);
+    }
+  }
+
+  return getKelasDiampuGuru(s);
+}
+
+window.normalisasiDetailAmpuan = normalisasiDetailAmpuan;
+window.getKelasDiampuGuru = getKelasDiampuGuru;
+window.getKelasAmpuanUntukMapel = getKelasAmpuanUntukMapel;
 
 function isKelasDiizinkanUntukUser(namaKelas, sessionObj) {
   const cleanKelas = normalisasiNamaKelas(namaKelas);
