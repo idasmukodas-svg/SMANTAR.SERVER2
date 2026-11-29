@@ -353,7 +353,6 @@ function isUserAdmin(sessionObj) {
 window.isUserAdmin = isUserAdmin;
 
 function renderUserInfoNav() 
-  const userDisplayName = document.getElementById("userDisplayName")
   const session = window.userSession || (typeof userSession !== "undefined" ? userSession : null);
   if (userDisplayName && session) {
     const listMapel = Array.isArray(session.mapelDiampu) ? session.mapelDiampu.join(", ") : (session.mapel || "");
