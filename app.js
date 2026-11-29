@@ -112,13 +112,11 @@ function terapkanStatusModeUjianUI(aktif) {
           Akses guru akan otomatis terbuka kembali setelah mode ujian dinonaktifkan oleh Admin.
         </div>
       `;
-      const mainContainer = document.querySelector(".container, .container-fluid, main") || document.body;
-      mainContainer.prepend(bannerGuru);
-    } else {
-      bannerGuru.classList.remove("d-none");
-    }
-  } 
-   else {
+    const mainContainer = document.querySelector(".container, .container-fluid, main") || document.body;
+    mainContainer.prepend(bannerGuru);
+  } else if (bannerGuru) {
+    bannerGuru.classList.remove("d-none");
+  } else {
     if (bannerGuru) {
       bannerGuru.classList.add("d-none");
     }
@@ -128,7 +126,6 @@ function terapkanStatusModeUjianUI(aktif) {
     }
   }
 }
-
 window.muatModeUjianAktif = async function(forceReload = false) {
   if (!forceReload) {
     try {
