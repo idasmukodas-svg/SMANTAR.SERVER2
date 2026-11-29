@@ -3647,7 +3647,33 @@ function _tentukanDocIdBackup(koleksi, item) {
       return sanitizeDbKey(`${koleksi}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
   }
 }
-
+function _sanitasiObjekRtdb(nilai, depth = 0) {
+  if (nilai === null || nilai === undefined) return null;
+  if (typeof nilai === "string" || typeof nilai === "number" || typeof nilai === "boolean") {
+    return nilai;
+  }
+  if (Array.isArray(nilai)) {
+    return nilai.map((item) => _sanitasiObjekRtdb(item, depth + 1));
+  }
+  if (typeof nilai === "object") {
+    if (typeof nilai.toDate === "function") {
+      return nilai.toDate().toISOString();
+    }
+    const hasil = {};
+    Object.entries(nilai).forEach(([k, v]) => {
+      if (v === undefined) return;
+      // Jika key terlalu panjang (> 120 karakter) atau berisi karakter terlarang RTDB, amankan key-nya
+      const rawKey = String(k ?? "").trim();
+      const isKeyPanjangAtauKalimat = rawKey.length > 120 || /[.#$\[\]\/]/.test(rawKey);
+      const safeKey = isKeyPanjangAtauKalimat
+        ? `item_${sanitizeDbKey(rawKey.slice(0, 40)) || "key"}`
+        : (rawKey || "item");
+      hasil[safeKey] = _sanitasiObjekRtdb(v, depth + 1);
+    });
+    return hasil;
+  }
+  return String(nilai);
+}
 function _bersihkanFieldBackup(item) {
   const salinan = { ...(item || {}) };
   delete salinan._docId;
