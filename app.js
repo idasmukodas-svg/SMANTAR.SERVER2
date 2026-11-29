@@ -3,12 +3,11 @@
    Server: CBT SMAN 1 TARAJU - SMANTAR SERVER 2
    =================================================== */
 
-import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import {
   getAuth,
-  signInWithEmailAndPassword,
   signOut,
-  onAuthStateChanged
+  createUserWithEmailAndPassword
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import {
   getDatabase,
@@ -17,10 +16,6 @@ import {
   set,
   update,
   remove,
-  onValue,
-  query,
-  orderByChild,
-  equalTo,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
@@ -82,7 +77,7 @@ function terapkanStatusModeUjianUI(aktif) {
     panelSakelar.classList.add("d-none");
   }
 
-let bannerGuru = document.getElementById("bannerModeUjianGuru");
+  let bannerGuru = document.getElementById("bannerModeUjianGuru");
   const tabMonitoring = document.querySelector('[data-bs-target="#contentMonitoring"], #tabMonitoring, [href="#contentMonitoring"]');
 
   if (isGuru && window.modeUjianAktif) {
@@ -139,10 +134,10 @@ window.muatModeUjianAktif = async function(forceReload = false) {
       }
     } catch (e) {}
   }
+
   try {
-    const refConfig = doc(firestoreDb, "config", "mode_ujian");
-    const snap = await getDoc(refConfig);
-    const aktif = snap.exists() ? Boolean(snap.data()?.aktif) : false;
+    const snap = await get(ref(rtdb, "config/mode_ujian"));
+    const aktif = snap.exists() ? Boolean(snap.val()?.aktif) : false;
 
     try {
       sessionStorage.setItem(MODE_UJIAN_STORAGE_KEY, JSON.stringify({
@@ -171,12 +166,11 @@ window.setModeUjianAktif = async function(aktifBaru) {
   const statusBool = Boolean(aktifBaru);
 
   try {
-    const refConfig = doc(firestoreDb, "config", "mode_ujian");
-    await setDoc(refConfig, {
+    await update(ref(rtdb, "config/mode_ujian"), {
       aktif: statusBool,
       updatedAt: new Date().toISOString(),
       updatedBy: session.email || session.nama || "admin"
-    }, { merge: true });
+    });
 
     try {
       sessionStorage.setItem(MODE_UJIAN_STORAGE_KEY, JSON.stringify({
@@ -192,7 +186,7 @@ window.setModeUjianAktif = async function(aktifBaru) {
     return true;
   } catch (err) {
     console.error("Gagal memperbarui modeUjianAktif:", err);
-    alert("Gagal menyimpan status Mode Ujian ke Firestore.");
+    alert("Gagal menyimpan status Mode Ujian ke Realtime Database.");
     return false;
   }
 };
@@ -280,8 +274,31 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
-function sanitizeFirestoreId(raw) {
+function sanitizeDbKey(raw) {
   return String(raw ?? "").trim().replace(/[.#$\[\]\/]/g, "_") || "default";
+}
+
+function sanitizeFirestoreId(raw) {
+  return sanitizeDbKey(raw);
+}
+
+function snapToArray(snap) {
+  if (!snap || !snap.exists()) return [];
+  const val = snap.val();
+  if (!val) return [];
+  if (Array.isArray(val)) {
+    return val
+      .map((item, idx) => (item && typeof item === "object" ? { id: String(item.id || idx), ...item } : null))
+      .filter(Boolean);
+  }
+  if (typeof val === "object") {
+    return Object.entries(val).map(([key, item]) =>
+      item && typeof item === "object"
+        ? { id: key, ...item }
+        : { id: key, value: item }
+    );
+  }
+  return [];
 }
 
 function normalisasiNamaKelas(rawKelas) {
@@ -370,7 +387,7 @@ function isKelasDiizinkanUntukUser(namaKelas, sessionObj) {
 }
 
 function getStatusPesertaDocId(ujianId, nisn) {
-  return `${sanitizeFirestoreId(ujianId)}__${sanitizeFirestoreId(nisn)}`;
+  return `${sanitizeDbKey(ujianId)}__${sanitizeDbKey(nisn)}`;
 }
 
 function formatWaktuRekap(raw) {
@@ -422,22 +439,22 @@ function normalisasiArraySoal(rawSoal) {
   return JSON.parse(JSON.stringify(hasil));
 }
 
-async function ambilSoalFirestore(kodeUjian = "ujian_1") {
-  const cleanId = sanitizeFirestoreId(kodeUjian);
+async function ambilSoalRTDB(kodeUjian = "ujian_1") {
+  const cleanId = sanitizeDbKey(kodeUjian);
   const cacheKey = `cbt_soal_${cleanId}`;
   const cached = readSessionCache(cacheKey);
   if (Array.isArray(cached)) return cached;
 
-  const snap = await getDoc(doc(firestoreDb, "soal", cleanId));
+  const snap = await get(ref(rtdb, `soal/${cleanId}`));
   if (!snap.exists()) return [];
-  const data = snap.data() || {};
+  const data = snap.val() || {};
   const normalized = normalisasiArraySoal(data.daftarSoal || data.soal || []);
   writeSessionCache(cacheKey, normalized);
   return normalized;
 }
 
-async function simpanSoalFirestore(kodeUjian = "ujian_1", listSoal = [], metaTambahan = {}) {
-  const cleanId = sanitizeFirestoreId(kodeUjian);
+async function simpanSoalRTDB(kodeUjian = "ujian_1", listSoal = [], metaTambahan = {}) {
+  const cleanId = sanitizeDbKey(kodeUjian);
   const normalizedSoal = normalisasiArraySoal(listSoal);
   const cacheKey = `cbt_soal_${cleanId}`;
 
@@ -459,15 +476,11 @@ async function simpanSoalFirestore(kodeUjian = "ujian_1", listSoal = [], metaTam
   );
 
   await Promise.all([
-    setDoc(
-      doc(firestoreDb, "soal", cleanId),
-      {
-        ...payload,
-        updatedAt: serverTimestamp()
-      },
-      { merge: true }
-    ),
-    updateDoc(doc(firestoreDb, "ujian", cleanId), {
+    update(ref(rtdb, `soal/${cleanId}`), {
+      ...payload,
+      updatedAt: serverTimestamp()
+    }),
+    update(ref(rtdb, `ujian/${cleanId}`), {
       totalSoal: normalizedSoal.length,
       updatedAt: serverTimestamp()
     }).catch(() => {})
@@ -476,59 +489,44 @@ async function simpanSoalFirestore(kodeUjian = "ujian_1", listSoal = [], metaTam
   writeSessionCache(cacheKey, normalizedSoal);
 
   if (Array.isArray(window.daftarUjian)) {
-    const ujianTarget = window.daftarUjian.find(item => item.id === cleanId || sanitizeFirestoreId(item.id) === cleanId);
+    const ujianTarget = window.daftarUjian.find(item => item.id === cleanId || sanitizeDbKey(item.id) === cleanId);
     if (ujianTarget) ujianTarget.soal = normalizedSoal;
   }
 
   return normalizedSoal;
 }
 
-async function simpanJawabanFirestore(kodeUjian, nisn, jawabanObj = {}, meta = {}) {
-  const cleanUjian = sanitizeFirestoreId(kodeUjian || "ujian_1");
-  const cleanNisn = sanitizeFirestoreId(nisn);
+async function simpanJawabanRTDB(kodeUjian, nisn, jawabanObj = {}, meta = {}) {
+  const cleanUjian = sanitizeDbKey(kodeUjian || "ujian_1");
+  const cleanNisn = sanitizeDbKey(nisn);
   if (!cleanNisn) throw new Error("NISN siswa tidak valid.");
 
   const docId = `${cleanNisn}_${cleanUjian}`;
-  await setDoc(
-    doc(firestoreDb, "jawaban_siswa", docId),
-    {
-      ujianId: cleanUjian,
-      kodeUjian: cleanUjian,
-      nisn: String(nisn),
-      answers: jawabanObj,
-      updatedAt: serverTimestamp(),
-      ...meta
-    },
-    { merge: true }
-  );
-}
-
-async function ambilSemuaJawabanFirestore(kodeUjian = "") {
-  const colRef = collection(firestoreDb, "jawaban_siswa");
-  const rows = [];
-
-  if (kodeUjian) {
-    const q1 = query(colRef, where("ujianId", "==", kodeUjian));
-    const q2 = query(colRef, where("kodeUjian", "==", kodeUjian));
-    const [snap1, snap2] = await Promise.all([getDocs(q1), getDocs(q2)]);
-    const mapDocs = new Map();
-
-    snap1.forEach((docSnap) => mapDocs.set(docSnap.id, { id: docSnap.id, ...(docSnap.data() || {}) }));
-    snap2.forEach((docSnap) => mapDocs.set(docSnap.id, { id: docSnap.id, ...(docSnap.data() || {}) }));
-    mapDocs.forEach((val) => rows.push(val));
-    return rows;
-  }
-
-  const snap = await getDocs(colRef);
-  snap.forEach((docSnap) => {
-    const val = docSnap.data() || {};
-    rows.push({ id: docSnap.id, ...val });
+  await update(ref(rtdb, `jawaban_siswa/${docId}`), {
+    ujianId: cleanUjian,
+    kodeUjian: cleanUjian,
+    nisn: String(nisn),
+    answers: jawabanObj,
+    updatedAt: serverTimestamp(),
+    ...meta
   });
-  return rows;
 }
 
-window.imporBackupJsonKeFirestore = async function () {
-  const pesan = "Migrasi ke Firestore sudah selesai dan file backup sudah dihapus.";
+async function ambilSemuaJawabanRTDB(kodeUjian = "") {
+  const snap = await get(ref(rtdb, "jawaban_siswa"));
+  const rows = snapToArray(snap);
+  if (!kodeUjian) return rows;
+
+  const cleanTarget = sanitizeDbKey(kodeUjian);
+  return rows.filter((item) => {
+    const u1 = sanitizeDbKey(item.ujianId || "");
+    const u2 = sanitizeDbKey(item.kodeUjian || "");
+    return u1 === cleanTarget || u2 === cleanTarget || item.ujianId === kodeUjian || item.kodeUjian === kodeUjian;
+  });
+}
+
+window.imporBackupJsonKeRTDB = async function () {
+  const pesan = "Data menggunakan Firebase Realtime Database; gunakan tombol Restore JSON yang tersedia.";
   console.info(pesan);
   alert(pesan);
   return { skipped: true };
@@ -733,7 +731,7 @@ async function sinkronkanCheckboxKelasBuatUjian(mapelDipilih = "") {
   if (!containerCheck) return;
 
   if ((window.daftarKelas || []).length === 0) {
-    await muatKelasFirestore(false);
+    await muatKelasRTDB(false);
   }
 
   const session = window.userSession || userSession || {};
@@ -761,7 +759,7 @@ async function sinkronkanCheckboxKelasBuatUjian(mapelDipilih = "") {
 }
 
 function getCacheKeyRekapUjian(kodeUjian) {
-  return `cbt_rekap_ujian_${sanitizeFirestoreId(kodeUjian)}`;
+  return `cbt_rekap_ujian_${sanitizeDbKey(kodeUjian)}`;
 }
 
 function terapkanFilterHasilUjian(rawList) {
@@ -782,7 +780,7 @@ function terapkanFilterHasilUjian(rawList) {
   if (session && !isUserAdmin(session)) {
     const sumberUjian = Array.isArray(window.daftarUjian) ? window.daftarUjian : [];
     const ujianObj = sumberUjian.find(
-      u => u.id === ujianSelected || sanitizeFirestoreId(u.id) === sanitizeFirestoreId(ujianSelected)
+      u => u.id === ujianSelected || sanitizeDbKey(u.id) === sanitizeDbKey(ujianSelected)
     );
 
     if (!ujianObj || !apakahUjianSesuaiHakGuru(ujianObj, session)) {
@@ -853,7 +851,7 @@ async function muatHasilUjianSekali(kodeUjianFilter = "", forceReload = false) {
   if (session && !isUserAdmin(session)) {
     const sumberUjian = Array.isArray(window.daftarUjian) ? window.daftarUjian : [];
     const ujianObj = sumberUjian.find(
-      u => u.id === targetUjian || sanitizeFirestoreId(u.id) === sanitizeFirestoreId(targetUjian)
+      u => u.id === targetUjian || sanitizeDbKey(u.id) === sanitizeDbKey(targetUjian)
     );
     if (!ujianObj || !apakahUjianSesuaiHakGuru(ujianObj, session)) {
       hasilUjian = [];
@@ -881,27 +879,27 @@ async function muatHasilUjianSekali(kodeUjianFilter = "", forceReload = false) {
   }
 
   try {
-    const rowsFs = await ambilSemuaJawabanFirestore(targetUjian);
-    const rawHasilFs = rowsFs.map((item) => ({
+    const rowsRtdb = await ambilSemuaJawabanRTDB(targetUjian);
+    const rawHasil = rowsRtdb.map((item) => ({
       ...item,
       id: item.id,
       ujianId: item.ujianId || item.kodeUjian || "",
       waktuSelesai: item.waktuSelesai || formatWaktuRekap(item.updatedAt)
     }));
-    writeSessionCache(cacheKey, rawHasilFs);
+    writeSessionCache(cacheKey, rawHasil);
     lastLoadedRekapUjianId = targetUjian;
-    terapkanFilterHasilUjian(rawHasilFs);
+    terapkanFilterHasilUjian(rawHasil);
     return hasilUjian;
   } catch (err) {
-    console.error("Gagal memuat rekap nilai Firestore:", err);
+    console.error("Gagal memuat rekap nilai RTDB:", err);
     return [];
   }
 }
 
 /* ===================================================
-   PEMUATAN DATA MASTER DARI CLOUD FIRESTORE (HEMAT READS)
+   PEMUATAN DATA MASTER DARI REALTIME DATABASE
    =================================================== */
-async function muatKelasFirestore(forceReload = false) {
+async function muatKelasRTDB(forceReload = false) {
   if (!forceReload) {
     const cached = readSessionCache("cbt_master_kelas");
     if (Array.isArray(cached)) {
@@ -913,12 +911,9 @@ async function muatKelasFirestore(forceReload = false) {
     }
   }
 
-  const snap = await getDocs(collection(firestoreDb, "kelas"));
-  daftarKelas = snap.docs
-    .map(d => {
-      const raw = d.data() || {};
-      return { id: d.id, ...raw, nama: normalisasiNamaKelas(raw.nama) };
-    })
+  const snap = await get(ref(rtdb, "kelas"));
+  daftarKelas = snapToArray(snap)
+    .map(raw => ({ id: raw.id, ...raw, nama: normalisasiNamaKelas(raw.nama || raw.id) }))
     .filter(k => k.nama)
     .sort((a, b) => String(a.nama).localeCompare(String(b.nama)));
   window.daftarKelas = daftarKelas;
@@ -927,9 +922,9 @@ async function muatKelasFirestore(forceReload = false) {
   updateAllClassDropdowns();
 }
 
-async function muatUjianFirestore(forceReload = false) {
+async function muatUjianRTDB(forceReload = false) {
   const session = window.userSession || userSession || {};
-  const guruKey = sanitizeFirestoreId(session.uid || session.email || session.id || "default");
+  const guruKey = sanitizeDbKey(session.uid || session.email || session.id || "default");
   const isAdmin = isUserAdmin(session);
   const cacheKey = isAdmin ? "cbt_master_ujian_all" : `cbt_master_ujian_${guruKey}`;
 
@@ -939,34 +934,8 @@ async function muatUjianFirestore(forceReload = false) {
   }
 
   if (!Array.isArray(rawList)) {
-    const ujianRef = collection(firestoreDb, "ujian");
-
-    if (isAdmin) {
-      const snap = await getDocs(ujianRef);
-      rawList = snap.docs.map(d => ({ id: d.id, ...(d.data() || {}) }));
-    } else {
-      const detail = normalisasiDetailAmpuan(session);
-      const mapelKeys = Object.keys(detail).map(m => m.trim()).filter(Boolean);
-      const fallbackMapel = Array.isArray(session.mapelDiampu) && session.mapelDiampu.length > 0
-        ? session.mapelDiampu.map(m => String(m).trim()).filter(Boolean)
-        : (session.mapel ? [String(session.mapel).trim()] : []);
-
-      const mapelFilterList = Array.from(new Set(mapelKeys.length > 0 ? mapelKeys : fallbackMapel));
-
-      if (mapelFilterList.length === 0) {
-        rawList = [];
-      } else {
-        const docMap = new Map();
-        for (let i = 0; i < mapelFilterList.length; i += 10) {
-          const chunkMapel = mapelFilterList.slice(i, i + 10);
-          const qUjian = query(ujianRef, where("mapel", "in", chunkMapel));
-          const snap = await getDocs(qUjian);
-          snap.forEach(d => docMap.set(d.id, { id: d.id, ...(d.data() || {}) }));
-        }
-        rawList = Array.from(docMap.values());
-      }
-    }
-
+    const snap = await get(ref(rtdb, "ujian"));
+    rawList = snapToArray(snap);
     writeSessionCache(cacheKey, rawList);
   }
 
@@ -983,11 +952,9 @@ async function muatUjianFirestore(forceReload = false) {
   }
 }
 
-async function muatPenggunaFirestore(forceReload = false) {
+async function muatPenggunaRTDB(forceReload = false) {
   const session = window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
-  const isAdmin = typeof isUserAdmin === "function"
-    ? isUserAdmin(session)
-    : ["admin", "superadmin", "kepsek"].includes(String(session.role || "").toLowerCase().trim());
+  const isAdmin = isUserAdmin(session);
 
   if (!isAdmin) {
     daftarPengguna = [];
@@ -1007,9 +974,9 @@ async function muatPenggunaFirestore(forceReload = false) {
     }
   }
 
-  const qGuru = query(collection(firestoreDb, "pengguna"), where("role", "==", "guru"));
-  const snap = await getDocs(qGuru);
-  daftarPengguna = snap.docs.map(d => ({ uid: d.id, ...(d.data() || {}) })).filter(Boolean);
+  const snap = await get(ref(rtdb, "pengguna"));
+  const semuaPengguna = snapToArray(snap).map(p => ({ uid: p.uid || p.id, ...p }));
+  daftarPengguna = semuaPengguna.filter(p => String(p.role || "guru").toLowerCase().trim() === "guru");
   window.daftarPengguna = daftarPengguna;
   writeSessionCache(cacheKey, daftarPengguna);
   if (typeof window.filterDataGuru === "function") window.filterDataGuru();
@@ -1017,19 +984,16 @@ async function muatPenggunaFirestore(forceReload = false) {
   return daftarPengguna;
 }
 
-async function muatMapelFirestore(forceReload = false) {
+async function muatMapelRTDB(forceReload = false) {
   let mapelArray = null;
   if (!forceReload) {
     mapelArray = readSessionCache("cbt_master_mapel");
   }
 
   if (!Array.isArray(mapelArray)) {
-    const snap = await getDocs(collection(firestoreDb, "mapel"));
-    mapelArray = snap.docs
-      .map(d => {
-        const val = d.data() || {};
-        return { id: d.id, nama: String(val.nama || "").trim() };
-      })
+    const snap = await get(ref(rtdb, "mapel"));
+    mapelArray = snapToArray(snap)
+      .map(val => ({ id: val.id, nama: String(val.nama || val.id || "").trim() }))
       .filter(m => m.nama)
       .sort((a, b) => a.nama.localeCompare(b.nama));
     writeSessionCache("cbt_master_mapel", mapelArray);
@@ -1075,19 +1039,19 @@ async function muatMapelFirestore(forceReload = false) {
   return mapelArray;
 }
 
-async function muatSemuaMasterFirestore(forceReload = false) {
+async function muatSemuaMasterRTDB(forceReload = false) {
   await Promise.all([
-    muatKelasFirestore(forceReload),
-    muatMapelFirestore(forceReload),
-    muatPenggunaFirestore(forceReload),
-    muatUjianFirestore(forceReload)
+    muatKelasRTDB(forceReload),
+    muatMapelRTDB(forceReload),
+    muatPenggunaRTDB(forceReload),
+    muatUjianRTDB(forceReload)
   ]);
 
   daftarSiswa = [];
   window.daftarSiswa = [];
   renderStats();
   if (typeof window.filterDataSiswa === "function") {
-    window.filterDataSiswa();
+    await window.filterDataSiswa(forceReload);
   }
 }
 
@@ -1097,8 +1061,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   renderUserInfoNav();
   await window.muatModeUjianAktif(false);
 
-  await muatSemuaMasterFirestore(false).catch((err) => {
-    console.error("Gagal memuat master data Firestore:", err);
+  await muatSemuaMasterRTDB(false).catch((err) => {
+    console.error("Gagal memuat master data RTDB:", err);
   });
 
   document.getElementById("searchUjian")?.addEventListener("input", () => window.filterDataUjian());
@@ -1146,13 +1110,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!namaMapel) return;
 
     try {
-      const cleanId = sanitizeFirestoreId(namaMapel);
-      await setDoc(doc(firestoreDb, "mapel", cleanId), {
+      const cleanId = sanitizeDbKey(namaMapel);
+      await update(ref(rtdb, `mapel/${cleanId}`), {
         nama: namaMapel,
         updatedAt: serverTimestamp()
-      }, { merge: true });
+      });
       inputMapel.value = "";
-      await muatMapelFirestore(true);
+      await muatMapelRTDB(true);
       alert("Mata pelajaran berhasil ditambahkan!");
     } catch (err) {
       console.error("Gagal menambah mapel:", err);
@@ -1220,8 +1184,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 window.hapusMapel = async (idMapel) => {
   if (!confirm("Yakin ingin menghapus mata pelajaran ini?")) return;
   try {
-    await deleteDoc(doc(firestoreDb, "mapel", sanitizeFirestoreId(idMapel)));
-    await muatMapelFirestore(true);
+    await remove(ref(rtdb, `mapel/${sanitizeDbKey(idMapel)}`));
+    await muatMapelRTDB(true);
     alert("Mata pelajaran berhasil dihapus!");
   } catch (err) {
     console.error("Gagal menghapus mapel:", err);
@@ -1260,27 +1224,27 @@ window.logout = () => {
 
 async function simpanSoalUjianAktif(ujianId, listSoal) {
   const normalized = normalisasiArraySoal(listSoal);
-  await simpanSoalFirestore(ujianId, normalized);
+  await simpanSoalRTDB(ujianId, normalized);
   const idx = daftarUjian.findIndex(u => u.id === ujianId);
   if (idx >= 0) {
     daftarUjian[idx].soal = normalized;
     daftarUjian[idx].totalSoal = normalized.length;
   }
   const session = window.userSession || userSession || {};
-  const guruKey = sanitizeFirestoreId(session.uid || session.email || session.id || "default");
+  const guruKey = sanitizeDbKey(session.uid || session.email || session.id || "default");
   const cacheKey = isUserAdmin(session) ? "cbt_master_ujian_all" : `cbt_master_ujian_${guruKey}`;
   writeSessionCache(cacheKey, daftarUjian);
   window.filterDataUjian();
 }
 
 window.muatSoalDenganSakelar = async function(kodeUjian = "ujian_1", fallbackSoal = []) {
-  const soalFs = await ambilSoalFirestore(kodeUjian);
-  if (soalFs.length > 0) return soalFs;
+  const soalDb = await ambilSoalRTDB(kodeUjian);
+  if (soalDb.length > 0) return soalDb;
   return normalisasiArraySoal(fallbackSoal);
 };
 
 window.simpanJawabanDenganSakelar = async function(kodeUjian, nisn, jawabanMap = {}, meta = {}) {
-  await simpanJawabanFirestore(kodeUjian, nisn, jawabanMap, meta);
+  await simpanJawabanRTDB(kodeUjian, nisn, jawabanMap, meta);
 };
 
 function renderStats() {
@@ -1310,15 +1274,15 @@ window.handleSimpanKelas = async function(event) {
   }
 
   try {
-    const cleanKey = sanitizeFirestoreId(namaKelas);
-    await setDoc(doc(firestoreDb, "kelas", cleanKey), {
+    const cleanKey = sanitizeDbKey(namaKelas);
+    await update(ref(rtdb, `kelas/${cleanKey}`), {
       nama: namaKelas,
       dibuatPada: new Date().toISOString(),
       updatedAt: serverTimestamp()
-    }, { merge: true });
+    });
 
     if (inputNama) inputNama.value = "";
-    await muatKelasFirestore(true);
+    await muatKelasRTDB(true);
     alert("Kelas berhasil ditambahkan!");
   } catch (error) {
     console.error("Gagal menyimpan kelas:", error);
@@ -1329,9 +1293,9 @@ window.handleSimpanKelas = async function(event) {
 window.hapusKelas = async (namaKelas) => {
   if (!confirm(`Hapus kelas ${namaKelas}?`)) return;
   try {
-    const cleanKey = sanitizeFirestoreId(normalisasiNamaKelas(namaKelas));
-    await deleteDoc(doc(firestoreDb, "kelas", cleanKey));
-    await muatKelasFirestore(true);
+    const cleanKey = sanitizeDbKey(normalisasiNamaKelas(namaKelas));
+    await remove(ref(rtdb, `kelas/${cleanKey}`));
+    await muatKelasRTDB(true);
   } catch (err) {
     alert("Gagal menghapus kelas: " + err.message);
   }
@@ -1473,23 +1437,15 @@ window.aksiMassalStatusUjian = async function (statusTarget) {
   if (!yakin) return;
 
   try {
-    const CHUNK_SIZE = 200;
-    for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
-      const chunk = ids.slice(i, i + CHUNK_SIZE);
-      const batch = writeBatch(firestoreDb);
-      chunk.forEach((id) => {
-        const cleanId = sanitizeFirestoreId(id);
-        batch.set(doc(firestoreDb, "ujian", cleanId), {
-          status: statusTarget,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-        batch.set(doc(firestoreDb, "soal", cleanId), {
-          status: statusTarget,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-      });
-      await batch.commit();
-    }
+    const updatesObj = {};
+    ids.forEach((id) => {
+      const cleanId = sanitizeDbKey(id);
+      updatesObj[`ujian/${cleanId}/status`] = statusTarget;
+      updatesObj[`ujian/${cleanId}/updatedAt`] = serverTimestamp();
+      updatesObj[`soal/${cleanId}/status`] = statusTarget;
+      updatesObj[`soal/${cleanId}/updatedAt`] = serverTimestamp();
+    });
+    await update(ref(rtdb), updatesObj);
 
     const idSet = new Set(ids);
     if (Array.isArray(window.daftarUjian)) {
@@ -1501,7 +1457,7 @@ window.aksiMassalStatusUjian = async function (statusTarget) {
     }
 
     const session = window.userSession || userSession || {};
-    const guruKey = sanitizeFirestoreId(session.uid || session.email || session.id || "default");
+    const guruKey = sanitizeDbKey(session.uid || session.email || session.id || "default");
     const cacheKey = isUserAdmin(session) ? "cbt_master_ujian_all" : `cbt_master_ujian_${guruKey}`;
     writeSessionCache(cacheKey, daftarUjian);
 
@@ -1657,7 +1613,7 @@ async function handleSimpanUjian(e) {
 
   if (selectedKelas.length === 0) return alert("Pilih minimal satu target kelas!");
 
-  const id = sanitizeFirestoreId("ujian_" + idGuruAktif + "_" + Date.now());
+  const id = sanitizeDbKey("ujian_" + idGuruAktif + "_" + Date.now());
 
   const newUjian = {
     id,
@@ -1676,17 +1632,17 @@ async function handleSimpanUjian(e) {
 
   try {
     await Promise.all([
-      setDoc(doc(firestoreDb, "ujian", id), { ...newUjian, updatedAt: serverTimestamp() }),
-      simpanSoalFirestore(id, [], { mapel: mapelInput, judul, status })
+      set(ref(rtdb, `ujian/${id}`), { ...newUjian, updatedAt: serverTimestamp() }),
+      simpanSoalRTDB(id, [], { mapel: mapelInput, judul, status })
     ]);
 
-    alert("Ujian Berhasil Disimpan ke Cloud Firestore!");
+    alert("Ujian Berhasil Disimpan ke Realtime Database!");
     const modalEl = document.getElementById("modalUjian");
     if (modalEl && window.bootstrap) {
       bootstrap.Modal.getInstance(modalEl)?.hide();
     }
     document.getElementById("formUjian")?.reset();
-    await muatUjianFirestore(true);
+    await muatUjianRTDB(true);
   } catch (err) {
     alert("Gagal menyimpan: " + err.message);
   }
@@ -1694,16 +1650,16 @@ async function handleSimpanUjian(e) {
 
 window.toggleStatusUjian = async (id, currentStatus) => {
   const newStatus = (currentStatus === "aktif") ? "nonaktif" : "aktif";
-  const cleanId = sanitizeFirestoreId(id);
+  const cleanId = sanitizeDbKey(id);
   try {
     await Promise.all([
-      updateDoc(doc(firestoreDb, "ujian", cleanId), { status: newStatus, updatedAt: serverTimestamp() }),
-      setDoc(doc(firestoreDb, "soal", cleanId), { status: newStatus, updatedAt: serverTimestamp() }, { merge: true })
+      update(ref(rtdb, `ujian/${cleanId}`), { status: newStatus, updatedAt: serverTimestamp() }),
+      update(ref(rtdb, `soal/${cleanId}`), { status: newStatus, updatedAt: serverTimestamp() })
     ]);
     const idx = daftarUjian.findIndex(u => u.id === id);
     if (idx >= 0) daftarUjian[idx].status = newStatus;
     const session = window.userSession || userSession || {};
-    const guruKey = sanitizeFirestoreId(session.uid || session.email || session.id || "default");
+    const guruKey = sanitizeDbKey(session.uid || session.email || session.id || "default");
     const cacheKey = isUserAdmin(session) ? "cbt_master_ujian_all" : `cbt_master_ujian_${guruKey}`;
     writeSessionCache(cacheKey, daftarUjian);
     window.filterDataUjian();
@@ -1750,14 +1706,14 @@ window.handleTambahGuru = async (e) => {
       role: "guru",
       updatedAt: serverTimestamp()
     };
-    await setDoc(doc(firestoreDb, "pengguna", sanitizeFirestoreId(uid)), dataPengguna, { merge: true });
+    await update(ref(rtdb, `pengguna/${sanitizeDbKey(uid)}`), dataPengguna);
     await secondaryAuth.signOut();
 
     alert(`Akun Guru ${nama} berhasil dibuat!`);
     document.getElementById("formTambahGuru").reset();
     const modalEl = document.getElementById("modalTambahGuru");
     if (modalEl && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalEl)?.hide();
-    await muatPenggunaFirestore(true);
+    await muatPenggunaRTDB(true);
   } catch (err) {
     console.error("Gagal buat guru:", err);
     alert("Gagal membuat akun guru: " + err.message);
@@ -1767,7 +1723,7 @@ window.handleTambahGuru = async (e) => {
 async function handleSimpanEditGuru(e) {
   e.preventDefault();
   const rawUid = (document.getElementById("editGuruUid")?.value || currentEditGuruUid || "").trim();
-  const docId = sanitizeFirestoreId(rawUid);
+  const docId = sanitizeDbKey(rawUid);
   if (!rawUid || !docId || docId === "default") {
     alert("UID guru tidak ditemukan. Tutup modal lalu klik tombol Edit ulang.");
     return;
@@ -1784,7 +1740,7 @@ async function handleSimpanEditGuru(e) {
   }
 
   try {
-    await updateDoc(doc(firestoreDb, "pengguna", sanitizeFirestoreId(uid)), {
+    await update(ref(rtdb, `pengguna/${sanitizeDbKey(uid)}`), {
       nama,
       mapelDiampu,
       mapel: mapelDiampu[0],
@@ -1796,7 +1752,7 @@ async function handleSimpanEditGuru(e) {
     alert(`Profil Guru ${nama} berhasil diperbarui!`);
     const modalEl = document.getElementById("modalEditGuru");
     if (modalEl && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalEl)?.hide();
-    await muatPenggunaFirestore(true);
+    await muatPenggunaRTDB(true);
   } catch (err) {
     alert("Gagal memperbarui data guru: " + err.message);
   }
@@ -1805,8 +1761,8 @@ async function handleSimpanEditGuru(e) {
 window.hapusGuru = async (uid, nama) => {
   if (!confirm(`Apakah Anda yakin ingin menghapus akun Guru "${nama}"?`)) return;
   try {
-    await deleteDoc(doc(firestoreDb, "pengguna", sanitizeFirestoreId(uid)));
-    await muatPenggunaFirestore(true);
+    await remove(ref(rtdb, `pengguna/${sanitizeDbKey(uid)}`));
+    await muatPenggunaRTDB(true);
     alert(`Akun Guru "${nama}" berhasil dihapus!`);
   } catch (err) {
     alert("Gagal menghapus: " + err.message);
@@ -1908,27 +1864,27 @@ async function handleSimpanSiswa(e) {
   const nisn = document.getElementById("siswaNisn").value.trim();
   const nama = document.getElementById("siswaNama").value.trim();
   const kelas = normalisasiNamaKelas(document.getElementById("siswaKelas").value);
-  const cleanKey = sanitizeFirestoreId(nisn);
+  const cleanKey = sanitizeDbKey(nisn);
 
   if (!cleanKey || !nama || !kelas) return alert("NISN, Nama siswa, dan Kelas wajib diisi!");
 
   try {
-    await setDoc(doc(firestoreDb, "siswa", cleanKey), {
+    await update(ref(rtdb, `siswa/${cleanKey}`), {
       nisn,
       nama,
       kelas,
       updatedAt: serverTimestamp()
-    }, { merge: true });
+    });
 
     alert("Data siswa berhasil disimpan!");
     document.getElementById("formSiswa").reset();
     const modalEl = document.getElementById("modalSiswa");
     if (modalEl && window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalEl)?.hide();
 
-    removeSessionCache(`cbt_siswa_kelas_${sanitizeFirestoreId(kelas.toLowerCase())}`);
+    removeSessionCache(`cbt_siswa_kelas_${sanitizeDbKey(kelas.toLowerCase())}`);
     const filterKelasEl = document.getElementById("filterKelasSiswa");
     if (filterKelasEl && normalisasiNamaKelas(filterKelasEl.value).toLowerCase() === kelas.toLowerCase()) {
-      await muatSiswaFirestore(kelas, true);
+      await muatSiswaRTDB(kelas, true);
     }
   } catch (err) {
     alert("Gagal menyimpan siswa: " + err.message);
@@ -2009,7 +1965,7 @@ window.cetakKartuUjianSiswa = () => {
   }, 300);
 };
 
-async function muatSiswaFirestore(kelasTarget = "", forceReload = false) {
+async function muatSiswaRTDB(kelasTarget = "", forceReload = false) {
   const session = window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
   const cleanKelas = normalisasiNamaKelas(kelasTarget);
 
@@ -2033,7 +1989,7 @@ async function muatSiswaFirestore(kelasTarget = "", forceReload = false) {
     return [];
   }
 
-  const cacheKey = `cbt_siswa_kelas_${sanitizeFirestoreId(cleanKelas.toLowerCase())}`;
+  const cacheKey = `cbt_siswa_kelas_${sanitizeDbKey(cleanKelas.toLowerCase())}`;
 
   if (!forceReload) {
     const cached = readSessionCache(cacheKey);
@@ -2046,13 +2002,15 @@ async function muatSiswaFirestore(kelasTarget = "", forceReload = false) {
     }
   }
 
-  const qSiswa = query(collection(firestoreDb, "siswa"), where("kelas", "==", cleanKelas));
-  const snap = await getDocs(qSiswa);
-  const hasilSiswa = snap.docs
-    .map(d => {
-      const raw = d.data() || {};
-      return { id: d.id, ...raw, kelas: normalisasiNamaKelas(raw.kelas) };
-    })
+  const snap = await get(ref(rtdb, "siswa"));
+  const hasilSiswa = snapToArray(snap)
+    .map(raw => ({
+      id: raw.id,
+      ...raw,
+      nisn: String(raw.nisn || raw.id || "").trim(),
+      kelas: normalisasiNamaKelas(raw.kelas)
+    }))
+    .filter(s => s.nisn && s.kelas.toLowerCase() === cleanKelas.toLowerCase())
     .sort((a, b) => String(a.nama || "").localeCompare(String(b.nama || "")));
 
   daftarSiswa = hasilSiswa;
@@ -2114,33 +2072,32 @@ function importSiswaExcel(event) {
         const kelas = normalisasiNamaKelas(row.KELAS || row.Kelas || row.kelas || "");
         if (nisn && nama) {
           itemsValid.push({ nisn, nama, kelas });
-          if (kelas) kelasTerdampak.add(sanitizeFirestoreId(kelas.toLowerCase()));
+          if (kelas) kelasTerdampak.add(sanitizeDbKey(kelas.toLowerCase()));
         }
       });
 
-      const CHUNK_SIZE = 400;
-      for (let i = 0; i < itemsValid.length; i += CHUNK_SIZE) {
-        const chunk = itemsValid.slice(i, i + CHUNK_SIZE);
-        const batch = writeBatch(firestoreDb);
-        chunk.forEach(item => {
-          const cleanKey = sanitizeFirestoreId(item.nisn);
-          batch.set(doc(firestoreDb, "siswa", cleanKey), {
-            nisn: item.nisn,
-            nama: item.nama,
-            kelas: item.kelas,
-            updatedAt: serverTimestamp()
-          }, { merge: true });
-        });
-        await batch.commit();
+      const updatesObj = {};
+      itemsValid.forEach(item => {
+        const cleanKey = sanitizeDbKey(item.nisn);
+        updatesObj[`siswa/${cleanKey}`] = {
+          nisn: item.nisn,
+          nama: item.nama,
+          kelas: item.kelas,
+          updatedAt: serverTimestamp()
+        };
+      });
+
+      if (Object.keys(updatesObj).length > 0) {
+        await update(ref(rtdb), updatesObj);
       }
 
       kelasTerdampak.forEach(kKey => removeSessionCache(`cbt_siswa_kelas_${kKey}`));
       const kelasAktif = normalisasiNamaKelas(document.getElementById("filterKelasSiswa")?.value || "");
       if (kelasAktif) {
-        await muatSiswaFirestore(kelasAktif, true);
+        await muatSiswaRTDB(kelasAktif, true);
       }
 
-      alert(`Berhasil mengimpor ${itemsValid.length} data siswa ke Firestore!`);
+      alert(`Berhasil mengimpor ${itemsValid.length} data siswa ke Realtime Database!`);
     } catch (err) {
       console.error("Gagal impor siswa:", err);
       alert("Gagal mengimpor data siswa: " + err.message);
@@ -2168,7 +2125,7 @@ function importExcelSoal(event) {
       let countAdded = 0;
       const soalBaruList = Array.isArray(u.soal) && u.soal.length > 0
         ? [...u.soal]
-        : await ambilSoalFirestore(window.activeUjianId);
+        : await ambilSoalRTDB(window.activeUjianId);
 
       json.forEach(row => {
         const tipe = String(row.Tipe || row.tipe || "pg").trim().toLowerCase();
@@ -2219,7 +2176,7 @@ function importExcelSoal(event) {
       await simpanSoalUjianAktif(window.activeUjianId, soalBaruList);
       u.soal = soalBaruList;
       window.renderDaftarSoalInteraktif(soalBaruList);
-      alert(`Berhasil mengimpor ${countAdded} soal ke Firestore!`);
+      alert(`Berhasil mengimpor ${countAdded} soal ke Realtime Database!`);
     } catch (err) {
       alert("Gagal mengimpor file Excel soal: " + err.message);
     } finally {
@@ -2255,7 +2212,7 @@ window.filterDataSiswa = async (forceReload = false) => {
     return;
   }
 
-  const cacheKey = `cbt_siswa_kelas_${sanitizeFirestoreId(filterKelas.toLowerCase())}`;
+  const cacheKey = `cbt_siswa_kelas_${sanitizeDbKey(filterKelas.toLowerCase())}`;
   const cached = !forceReload ? readSessionCache(cacheKey) : null;
 
   if (Array.isArray(cached) && cached.length > 0 && cached[0] && normalisasiNamaKelas(cached[0].kelas || "").toLowerCase() === filterKelas.toLowerCase()) {
@@ -2266,7 +2223,7 @@ window.filterDataSiswa = async (forceReload = false) => {
     return;
   }
 
-  await muatSiswaFirestore(filterKelas, forceReload);
+  await muatSiswaRTDB(filterKelas, forceReload);
 };
 
 function renderTabelSiswaFiltered(listSiswa) {
@@ -2348,7 +2305,7 @@ window.togglePilihSatuRekap = (docId, checked) => {
 
 async function hapusSatuRekapInternal(resultId) {
   if (!resultId) return;
-  await deleteDoc(doc(firestoreDb, "jawaban_siswa", sanitizeFirestoreId(resultId))).catch(() => {});
+  await remove(ref(rtdb, `jawaban_siswa/${sanitizeDbKey(resultId)}`)).catch(() => {});
 }
 
 window.hapusRekapTerpilih = async () => {
@@ -2507,7 +2464,7 @@ window.openModalTambahUjian = async () => {
     if (selectMapelUjian) {
       selectMapelUjian.disabled = false;
       if ((window.daftarMapelMaster || []).length === 0) {
-        await muatMapelFirestore(false);
+        await muatMapelRTDB(false);
       }
       selectMapelUjian.innerHTML = '<option value="">-- Pilih Mata Pelajaran --</option>';
       (window.daftarMapelMaster || []).forEach((m) => {
@@ -2557,13 +2514,13 @@ window.openModalSoal = async (idUjian) => {
 
   if (paksaAmbilUlang) {
     try {
-      const soalFs = await ambilSoalFirestore(idUjian);
-      if (Array.isArray(soalFs)) {
-        daftarSoalTampil = soalFs;
-        u.soal = soalFs;
+      const soalDb = await ambilSoalRTDB(idUjian);
+      if (Array.isArray(soalDb)) {
+        daftarSoalTampil = soalDb;
+        u.soal = soalDb;
       }
     } catch (err) {
-      console.warn("Gagal membaca soal Firestore:", err);
+      console.warn("Gagal membaca soal RTDB:", err);
     }
   }
 
@@ -2583,25 +2540,28 @@ window.openModalTambahSiswa = () => {
 
 window.hapusUjian = async (id) => {
   if (!confirm("Hapus ujian beserta seluruh soalnya?")) return;
-  const cleanId = sanitizeFirestoreId(id);
+  const cleanId = sanitizeDbKey(id);
   try {
     await Promise.all([
-      deleteDoc(doc(firestoreDb, "soal", cleanId)).catch(() => {}),
-      deleteDoc(doc(firestoreDb, "ujian", cleanId))
+      remove(ref(rtdb, `soal/${cleanId}`)).catch(() => {}),
+      remove(ref(rtdb, `ujian/${cleanId}`))
     ]);
 
-    const snapStatus = await getDocs(query(collection(firestoreDb, "status_peserta"), where("ujianId", "==", id)));
-    if (!snapStatus.empty) {
-      const batch = writeBatch(firestoreDb);
-      snapStatus.forEach(d => batch.delete(d.ref));
-      await batch.commit();
+    const snapStatus = await get(ref(rtdb, "status_peserta"));
+    const statusList = snapToArray(snapStatus).filter(s => s.ujianId === id || sanitizeDbKey(s.ujianId) === cleanId);
+    if (statusList.length > 0) {
+      const updatesStatus = {};
+      statusList.forEach(s => {
+        updatesStatus[`status_peserta/${sanitizeDbKey(s.id)}`] = null;
+      });
+      await update(ref(rtdb), updatesStatus);
     }
 
     if (document.getElementById("selectUjianMonitoring")?.value === id) {
       document.getElementById("selectUjianMonitoring").value = "";
       window.loadDataMonitoring();
     }
-    await muatUjianFirestore(true);
+    await muatUjianRTDB(true);
   } catch (err) {
     alert("Gagal menghapus ujian: " + err.message);
   }
@@ -2633,13 +2593,13 @@ window.switchTipeSoal = (tipe) => {
 window.hapusSiswa = async (nisn, kelasSiswa = "") => {
   if (!confirm("Hapus siswa ini?")) return;
   try {
-    const cleanKey = sanitizeFirestoreId(nisn);
-    await deleteDoc(doc(firestoreDb, "siswa", cleanKey));
+    const cleanKey = sanitizeDbKey(nisn);
+    await remove(ref(rtdb, `siswa/${cleanKey}`));
 
     const kelasAktif = normalisasiNamaKelas(kelasSiswa || document.getElementById("filterKelasSiswa")?.value || "");
     if (kelasAktif) {
-      removeSessionCache(`cbt_siswa_kelas_${sanitizeFirestoreId(kelasAktif.toLowerCase())}`);
-      await muatSiswaFirestore(kelasAktif, true);
+      removeSessionCache(`cbt_siswa_kelas_${sanitizeDbKey(kelasAktif.toLowerCase())}`);
+      await muatSiswaRTDB(kelasAktif, true);
     }
   } catch (err) {
     alert("Gagal menghapus siswa: " + err.message);
@@ -2697,10 +2657,10 @@ window.openModalEditGuru = async (uid) => {
   if (elPass) elPass.value = "";
 
   if ((window.daftarKelas || daftarKelas || []).length === 0) {
-    await muatKelasFirestore(false);
+    await muatKelasRTDB(false);
   }
   if ((window.daftarMapelMaster || []).length === 0) {
-    await muatMapelFirestore(false);
+    await muatMapelRTDB(false);
   }
 
   const containerMapping = document.getElementById("containerMappingMapelKelasEdit");
@@ -2725,10 +2685,10 @@ window.openModalTambahGuru = async () => {
   if (formEl) formEl.reset();
 
   if ((window.daftarKelas || daftarKelas || []).length === 0) {
-    await muatKelasFirestore(false);
+    await muatKelasRTDB(false);
   }
   if ((window.daftarMapelMaster || []).length === 0) {
-    await muatMapelFirestore(false);
+    await muatMapelRTDB(false);
   }
 
   const containerMapping = document.getElementById("containerMappingMapelKelasTambah");
@@ -3001,7 +2961,7 @@ window.downloadArsipSoalById = async (ujianId) => {
 
   const soalArr = (Array.isArray(u.soal) && u.soal.length > 0)
     ? u.soal
-    : await ambilSoalFirestore(ujianId);
+    : await ambilSoalRTDB(ujianId);
 
   if (!soalArr || soalArr.length === 0) {
     return alert("Ujian ini belum memiliki soal untuk diunduh!");
@@ -3069,13 +3029,13 @@ window.bukaModalEditUjian = async (ujianId) => {
     let data = (Array.isArray(window.daftarUjian) ? window.daftarUjian : []).find((u) => u.id === ujianId);
 
     if (!data) {
-      const snap = await getDoc(doc(firestoreDb, "ujian", sanitizeFirestoreId(ujianId)));
+      const snap = await get(ref(rtdb, `ujian/${sanitizeDbKey(ujianId)}`));
       if (!snap.exists()) return alert("Data ujian tidak ditemukan!");
-      data = snap.data() || {};
+      data = snap.val() || {};
     }
 
     if ((window.daftarKelas || []).length === 0) {
-      await muatKelasFirestore(false);
+      await muatKelasRTDB(false);
     }
 
     document.getElementById("editUjianId").value = ujianId;
@@ -3148,7 +3108,7 @@ window.simpanPerubahanUjian = async (e) => {
   }
 
   try {
-    await updateDoc(doc(firestoreDb, "ujian", sanitizeFirestoreId(ujianId)), {
+    await update(ref(rtdb, `ujian/${sanitizeDbKey(ujianId)}`), {
       judul: judulBaru,
       durasi: parseInt(durasiBaru, 10) || durasiBaru,
       token: tokenBaru,
@@ -3160,7 +3120,7 @@ window.simpanPerubahanUjian = async (e) => {
     if (modalEl && window.bootstrap) {
       bootstrap.Modal.getOrCreateInstance(modalEl)?.hide();
     }
-    await muatUjianFirestore(true);
+    await muatUjianRTDB(true);
   } catch (error) {
     alert("Gagal memperbarui ujian: " + error.message);
   }
@@ -3169,15 +3129,15 @@ window.simpanPerubahanUjian = async (e) => {
 window.paksaSelesaiPeserta = async (ujianId, nisn) => {
   if (!confirm(`Yakin ingin memaksa selesai ujian siswa dengan NISN ${nisn}?`)) return;
   try {
-    const statusDocRef = doc(firestoreDb, "status_peserta", getStatusPesertaDocId(ujianId, nisn));
-    await setDoc(statusDocRef, {
+    const statusId = getStatusPesertaDocId(ujianId, nisn);
+    await update(ref(rtdb, `status_peserta/${statusId}`), {
       ujianId,
       nisn: String(nisn),
       status: "selesai",
       dipaksaSelesaiPada: new Date().toISOString(),
       updatedAt: serverTimestamp()
-    }, { merge: true });
-    removeSessionCache(`cbt_monitoring_${sanitizeFirestoreId(ujianId)}`);
+    });
+    removeSessionCache(`cbt_monitoring_${sanitizeDbKey(ujianId)}`);
     await window.loadDataMonitoring(true);
     alert("Peserta berhasil ditandai selesai.");
   } catch (error) {
@@ -3188,11 +3148,13 @@ window.paksaSelesaiPeserta = async (ujianId, nisn) => {
 window.resetStatusPeserta = async (ujianId, nisn) => {
   if (!confirm(`Yakin ingin mereset awal status siswa dengan NISN ${nisn}? Siswa akan dapat memulai ulang dari awal.`)) return;
   try {
+    const statusId = getStatusPesertaDocId(ujianId, nisn);
+    const jawabanId = `${sanitizeDbKey(nisn)}_${sanitizeDbKey(ujianId)}`;
     await Promise.all([
-      deleteDoc(doc(firestoreDb, "jawaban_siswa", `${sanitizeFirestoreId(nisn)}_${sanitizeFirestoreId(ujianId)}`)).catch(() => {}),
-      deleteDoc(doc(firestoreDb, "status_peserta", getStatusPesertaDocId(ujianId, nisn))).catch(() => {})
+      remove(ref(rtdb, `jawaban_siswa/${jawabanId}`)).catch(() => {}),
+      remove(ref(rtdb, `status_peserta/${statusId}`)).catch(() => {})
     ]);
-    removeSessionCache(`cbt_monitoring_${sanitizeFirestoreId(ujianId)}`);
+    removeSessionCache(`cbt_monitoring_${sanitizeDbKey(ujianId)}`);
     await window.loadDataMonitoring(true);
     alert("Status peserta berhasil direset awal! Siswa kini dapat masuk kembali menggunakan token ujian.");
   } catch (error) {
@@ -3371,32 +3333,29 @@ window.aksiMassalMonitoring = async (mode) => {
 
   try {
     const waktuSekarang = new Date().toISOString();
-    const CHUNK_SIZE = 200;
+    const updatesObj = {};
 
-    for (let i = 0; i < daftarNisn.length; i += CHUNK_SIZE) {
-      const chunk = daftarNisn.slice(i, i + CHUNK_SIZE);
-      const batch = writeBatch(firestoreDb);
+    daftarNisn.forEach((nisn) => {
+      const cleanNisn = sanitizeDbKey(nisn);
+      if (!cleanNisn) return;
 
-      chunk.forEach((nisn) => {
-        const cleanNisn = sanitizeFirestoreId(nisn);
-        if (!cleanNisn) return;
+      const statusId = getStatusPesertaDocId(ujianId, nisn);
+      if (mode === "paksa_selesai") {
+        updatesObj[`status_peserta/${statusId}`] = {
+          ujianId,
+          nisn: String(nisn),
+          status: "selesai",
+          dipaksaSelesaiPada: waktuSekarang,
+          updatedAt: serverTimestamp()
+        };
+      } else if (mode === "reset_awal") {
+        updatesObj[`status_peserta/${statusId}`] = null;
+        updatesObj[`jawaban_siswa/${cleanNisn}_${sanitizeDbKey(ujianId)}`] = null;
+      }
+    });
 
-        const statusDocRef = doc(firestoreDb, "status_peserta", getStatusPesertaDocId(ujianId, nisn));
-        if (mode === "paksa_selesai") {
-          batch.set(statusDocRef, {
-            ujianId,
-            nisn: String(nisn),
-            status: "selesai",
-            dipaksaSelesaiPada: waktuSekarang,
-            updatedAt: serverTimestamp()
-          }, { merge: true });
-        } else if (mode === "reset_awal") {
-          batch.delete(statusDocRef);
-          batch.delete(doc(firestoreDb, "jawaban_siswa", `${cleanNisn}_${sanitizeFirestoreId(ujianId)}`));
-        }
-      });
-
-      await batch.commit();
+    if (Object.keys(updatesObj).length > 0) {
+      await update(ref(rtdb), updatesObj);
     }
 
     nisnTerpilihMonitoring.clear();
@@ -3406,7 +3365,7 @@ window.aksiMassalMonitoring = async (mode) => {
       checkAll.indeterminate = false;
     }
 
-    removeSessionCache(`cbt_monitoring_${sanitizeFirestoreId(ujianId)}`);
+    removeSessionCache(`cbt_monitoring_${sanitizeDbKey(ujianId)}`);
     await window.loadDataMonitoring(true);
 
     requestAnimationFrame(() => {
@@ -3534,7 +3493,7 @@ window.loadDataMonitoring = async (forceReload = false) => {
     ? getKelasAmpuanUntukMapel(session, ujianTerpilih?.mapel || "").map(k => k.toLowerCase())
     : [];
 
-  const cacheKey = `cbt_monitoring_${sanitizeFirestoreId(ujianId)}`;
+  const cacheKey = `cbt_monitoring_${sanitizeDbKey(ujianId)}`;
   let rawPeserta = null;
 
   if (!forceReload) {
@@ -3547,20 +3506,16 @@ window.loadDataMonitoring = async (forceReload = false) => {
     }
 
     try {
-      const qMonitoring = query(collection(firestoreDb, "status_peserta"), where("ujianId", "==", ujianId));
-      const snapshot = await getDocs(qMonitoring);
-      rawPeserta = [];
-      snapshot.forEach((docSnap) => {
-        const s = docSnap.data() || {};
-        const nisn = String(s.nisn || docSnap.id.split("__")[1] || "").trim();
-        rawPeserta.push({
-          ...s,
-          nisn
+      const snap = await get(ref(rtdb, "status_peserta"));
+      rawPeserta = snapToArray(snap)
+        .filter(s => s.ujianId === ujianId || sanitizeDbKey(s.ujianId) === sanitizeDbKey(ujianId))
+        .map(s => {
+          const nisn = String(s.nisn || String(s.id || "").split("__")[1] || "").trim();
+          return { ...s, nisn };
         });
-      });
       writeSessionCache(cacheKey, rawPeserta);
     } catch (err) {
-      console.error("Query monitoring Firestore error:", err);
+      console.error("Query monitoring RTDB error:", err);
       if (tbody) {
         tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger py-3">Gagal memuat data monitoring.</td></tr>`;
       }
@@ -3695,30 +3650,30 @@ const BACKUP_KOLEKSI_LIST = [
 
 function _tentukanDocIdBackup(koleksi, item) {
   if (item && typeof item._docId === "string" && item._docId.trim()) {
-    return sanitizeFirestoreId(item._docId);
+    return sanitizeDbKey(item._docId);
   }
   if (item && typeof item.id === "string" && item.id.trim()) {
-    return sanitizeFirestoreId(item.id);
+    return sanitizeDbKey(item.id);
   }
   if (item && typeof item.uid === "string" && item.uid.trim()) {
-    return sanitizeFirestoreId(item.uid);
+    return sanitizeDbKey(item.uid);
   }
 
   switch (koleksi) {
     case "siswa":
-      return sanitizeFirestoreId(item?.nisn);
+      return sanitizeDbKey(item?.nisn);
     case "guru":
-      return sanitizeFirestoreId(item?.uid || item?.email || item?.nama);
+      return sanitizeDbKey(item?.uid || item?.email || item?.nama);
     case "ujian":
-      return sanitizeFirestoreId(item?.ujianId || item?.kodeUjian || item?.judul);
+      return sanitizeDbKey(item?.ujianId || item?.kodeUjian || item?.judul);
     case "soal":
-      return sanitizeFirestoreId(item?.ujianId || item?.kodeUjian || item?.idUjian);
+      return sanitizeDbKey(item?.ujianId || item?.kodeUjian || item?.idUjian);
     case "status_peserta":
       return getStatusPesertaDocId(item?.ujianId || item?.kodeUjian || "", item?.nisn || "");
     case "jawaban_siswa":
-      return `${sanitizeFirestoreId(item?.nisn || "")}_${sanitizeFirestoreId(item?.ujianId || item?.kodeUjian || "")}`;
+      return `${sanitizeDbKey(item?.nisn || "")}_${sanitizeDbKey(item?.ujianId || item?.kodeUjian || "")}`;
     default:
-      return sanitizeFirestoreId(`${koleksi}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+      return sanitizeDbKey(`${koleksi}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
   }
 }
 
@@ -3770,21 +3725,14 @@ function _bacaJsonFile(file) {
 
 async function _ambilRecordsKoleksiBackup(koleksi) {
   if (koleksi === "guru") {
-    const qGuru = query(collection(firestoreDb, "pengguna"), where("role", "==", "guru"));
-    const snapGuru = await getDocs(qGuru);
-    return snapGuru.docs.map((d) => ({
-      id: d.id,
-      _docId: d.id,
-      ...(d.data() || {})
-    }));
+    const snapGuru = await get(ref(rtdb, "pengguna"));
+    return snapToArray(snapGuru)
+      .filter(p => String(p.role || "guru").toLowerCase().trim() === "guru")
+      .map(p => ({ id: p.id, _docId: p.id, ...p }));
   }
 
-  const snap = await getDocs(collection(firestoreDb, koleksi));
-  return snap.docs.map((d) => ({
-    id: d.id,
-    _docId: d.id,
-    ...(d.data() || {})
-  }));
+  const snap = await get(ref(rtdb, koleksi));
+  return snapToArray(snap).map(d => ({ id: d.id, _docId: d.id, ...d }));
 }
 
 async function _tulisRecordsKoleksiBackup(koleksi, records) {
@@ -3792,13 +3740,13 @@ async function _tulisRecordsKoleksiBackup(koleksi, records) {
     throw new Error(`Format data untuk "${koleksi}" harus berupa array.`);
   }
 
-  const targetFsCollection = koleksi === "guru" ? "pengguna" : koleksi;
+  const targetDbNode = koleksi === "guru" ? "pengguna" : koleksi;
   let totalTulis = 0;
   const BATCH_LIMIT = 400;
 
   for (let i = 0; i < records.length; i += BATCH_LIMIT) {
     const chunk = records.slice(i, i + BATCH_LIMIT);
-    const batch = writeBatch(firestoreDb);
+    const updatesObj = {};
 
     for (const rawItem of chunk) {
       if (!rawItem || typeof rawItem !== "object") continue;
@@ -3812,21 +3760,16 @@ async function _tulisRecordsKoleksiBackup(koleksi, records) {
         bersih.totalSoal = bersih.daftarSoal.length;
       }
 
-      const ref = doc(firestoreDb, targetFsCollection, docId);
-      batch.set(
-        ref,
-        {
-          ...bersih,
-          importedAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        },
-        { merge: true }
-      );
+      updatesObj[`${targetDbNode}/${docId}`] = {
+        ...bersih,
+        importedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      };
       totalTulis++;
     }
 
-    if (totalTulis > 0) {
-      await batch.commit();
+    if (Object.keys(updatesObj).length > 0) {
+      await update(ref(rtdb), updatesObj);
     }
   }
 
@@ -3840,18 +3783,18 @@ async function _sinkronkanSetelahImport(koleksiOrAll) {
   if (koleksiOrAll === "ALL" || koleksiOrAll === "siswa") {
     const kelasAktif = document.getElementById("filterKelasSiswa")?.value.trim() || "";
     if (kelasAktif) {
-      await muatSiswaFirestore(kelasAktif, true);
+      await muatSiswaRTDB(kelasAktif, true);
     } else if (typeof window.filterDataSiswa === "function") {
       await window.filterDataSiswa(true);
     }
   }
 
   if (koleksiOrAll === "ALL" || koleksiOrAll === "guru") {
-    await muatPenggunaFirestore(true);
+    await muatPenggunaRTDB(true);
   }
 
   if (koleksiOrAll === "ALL" || koleksiOrAll === "ujian" || koleksiOrAll === "soal") {
-    await muatUjianFirestore(true);
+    await muatUjianRTDB(true);
   }
 
   if (koleksiOrAll === "ALL" || koleksiOrAll === "jawaban_siswa") {
@@ -3977,7 +3920,7 @@ window.importSemuaKoleksiJsonFile = async function (file) {
     }
 
     await _sinkronkanSetelahImport("ALL");
-    alert("Berhasil memulihkan (import) seluruh data backup ke Firestore.");
+    alert("Berhasil memulihkan (import) seluruh data backup ke Realtime Database.");
     return hasil;
   } catch (err) {
     console.error("Gagal import semua koleksi:", err);
