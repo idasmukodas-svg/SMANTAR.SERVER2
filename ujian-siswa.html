@@ -348,7 +348,7 @@
     }
 
     function getStatusPesertaRef(ujianId, nisn) {
-      return ref(db, `status_peserta/${sanitizeRtdbKey(ujianId)}/${sanitizeRtdbKey(nisn)}`);
+      return ref(db, `status_peserta/${sanitizeRtdbKey(ujianId)}__${sanitizeRtdbKey(nisn)}`);
     }
 
     function getJawabanRef(ujianId, nisn) {
