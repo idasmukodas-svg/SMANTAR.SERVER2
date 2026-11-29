@@ -3665,91 +3665,69 @@ window.refreshMonitoringManual = async () => {
   return await window.loadDataMonitoring(true);
 };
 
-window.hapusHasilUjian = async (resultId) => {
-  if (!confirm("Apakah Anda yakin ingin menghapus data hasil ujian siswa ini?")) return;
+window.hapusHasilUjian = async (idAtauKey, ujianId = "", nisn = "") => {
+  if (!confirm("Yakin ingin menghapus data nilai ini?")) return;
   try {
-    await hapusSatuRekapInternal(resultId);
-    rekapTerpilihIds.delete(resultId);
-    hasilUjian = hasilUjian.filter(item => item.id !== resultId);
-    window.hasilUjian = hasilUjian;
-    window.filterRekapNilai();
-    alert("Data hasil ujian berhasil dihapus.");
-  } catch (error) {
-    console.error("Gagal menghapus data:", error);
-    alert("Terjadi kesalahan saat menghapus data.");
-  }
-};
+    const rawId = String(idAtauKey || "").trim();
+    const cleanUjian = sanitizeDbKey(ujianId || rawId.split("_")[0] || "");
+    const cleanNisn = sanitizeDbKey(nisn || rawId.split("_").slice(1).join("_") || "");
 
-window.downloadRekapNilaiPerKelas = (kelasFilter, ujianIdFilter) => {
-  if (!Array.isArray(hasilUjian) || hasilUjian.length === 0) {
-    return alert("Belum ada data nilai!");
-  }
+    const candidateKeys = new Set([
+      sanitizeDbKey(rawId),
+      `${cleanUjian}_${cleanNisn}`,
+      `${cleanNisn}_${cleanUjian}`
+    ]);
 
-  const kelasFilterNorm = normalisasiNamaKelas(kelasFilter || "").toLowerCase();
-  const ujianFilterRaw = String(ujianIdFilter || "").trim();
-  const ujianFilterClean = typeof sanitizeDbKey === "function"
-    ? sanitizeDbKey(ujianFilterRaw)
-    : ujianFilterRaw;
-
-  const dataFiltered = hasilUjian.filter((item) => {
-    if (!item || typeof item !== "object") return false;
-
-    let matchKelas = true;
-    if (kelasFilterNorm) {
-      matchKelas = normalisasiNamaKelas(item.kelas || "").toLowerCase() === kelasFilterNorm;
+    const snap = await get(ref(rtdb, "jawaban_siswa"));
+    if (snap.exists()) {
+      Object.entries(snap.val() || {}).forEach(([k, v]) => {
+        const val = (v && typeof v === "object") ? v : {};
+        const kClean = sanitizeDbKey(k);
+        const vUjian = sanitizeDbKey(val.ujianId || val.kodeUjian || "");
+        const vNisn = sanitizeDbKey(val.nisn || "");
+        if (
+          candidateKeys.has(kClean) ||
+          (cleanUjian && cleanNisn && vUjian === cleanUjian && vNisn === cleanNisn) ||
+          (rawId && k === rawId)
+        ) {
+          candidateKeys.add(kClean);
+        }
+      });
     }
 
-    let matchUjian = true;
-    if (ujianFilterRaw) {
-      const itemUjian = String(item.ujianId || "").trim();
-      const itemKode = String(item.kodeUjian || "").trim();
-      const itemJudul = String(item.judul || "").trim();
-      const itemMapel = String(item.mapel || "").trim();
-      const cleanItemUjian = typeof sanitizeDbKey === "function" ? sanitizeDbKey(itemUjian) : itemUjian;
-      const cleanItemKode = typeof sanitizeDbKey === "function" ? sanitizeDbKey(itemKode) : itemKode;
+    await Promise.all(
+      Array.from(candidateKeys)
+        .filter(Boolean)
+        .map((k) => remove(ref(rtdb, `jawaban_siswa/${k}`)).catch(() => {}))
+    );
 
-      matchUjian =
-        itemUjian === ujianFilterRaw ||
-        itemKode === ujianFilterRaw ||
-        cleanItemUjian === ujianFilterClean ||
-        cleanItemKode === ujianFilterClean ||
-        itemJudul === ujianFilterRaw ||
-        itemMapel === ujianFilterRaw;
+    if (Array.isArray(window.hasilUjian)) {
+      window.hasilUjian = window.hasilUjian.filter((item) => {
+        const itemId = sanitizeDbKey(item.id || "");
+        const itemUjian = sanitizeDbKey(item.ujianId || item.kodeUjian || "");
+        const itemNisn = sanitizeDbKey(item.nisn || "");
+        if (candidateKeys.has(itemId)) return false;
+        if (cleanUjian && cleanNisn && itemUjian === cleanUjian && itemNisn === cleanNisn) return false;
+        return true;
+      });
     }
 
-    return matchKelas && matchUjian;
-  });
+    try {
+      Object.keys(sessionStorage).forEach((key) => {
+        if (key.toLowerCase().includes("rekap") || key.toLowerCase().includes("jawaban") || key.toLowerCase().includes("hasil")) {
+          sessionStorage.removeItem(key);
+        }
+      });
+    } catch (_) {}
 
-  if (dataFiltered.length === 0) {
-    return alert("Data nilai tidak ditemukan untuk filter tersebut!");
-  }
-
-  try {
-    const excelData = dataFiltered.map((item, index) => {
-      const rawNisn = String(item.nisn ?? "").trim();
-      const nisnTeks = rawNisn ? `'${rawNisn}` : "-";
-      const nilaiBersih = Number(String(item.nilai ?? 0).replace(",", "."));
-
-      return {
-        "No": index + 1,
-        "NISN": sanitasiSelExcel(nisnTeks, 100),
-        "Nama Siswa": sanitasiSelExcel(item.nama || "-", 500),
-        "Kelas": sanitasiSelExcel(normalisasiNamaKelas(item.kelas) || "-", 100),
-        "Mata Pelajaran": sanitasiSelExcel(item.mapel || "-", 250),
-        "Judul Ujian": sanitasiSelExcel(item.judul || "-", 500),
-        "Nilai": Number.isFinite(nilaiBersih) ? nilaiBersih : 0,
-        "Waktu Selesai": sanitasiSelExcel(item.waktuSelesai || "-", 200)
-      };
-    });
-
-    const ws = XLSX.utils.json_to_sheet(excelData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Rekap Nilai");
-    const safeKelasFile = String(kelasFilter || "Semua").replace(/[^a-zA-Z0-9_-]/g, "_");
-    XLSX.writeFile(wb, `Rekap_Nilai_CBT_${safeKelasFile}.xlsx`);
+    if (typeof window.loadRekapNilai === "function") {
+      await window.loadRekapNilai(true);
+    } else if (typeof window.renderTabelRekapNilai === "function") {
+      window.renderTabelRekapNilai();
+    }
   } catch (err) {
-    console.error("Gagal export rekap nilai:", err);
-    alert("Gagal mengunduh rekap nilai: " + err.message);
+    console.error("Gagal menghapus nilai:", err);
+    alert("Gagal menghapus nilai: " + err.message);
   }
 };
 
