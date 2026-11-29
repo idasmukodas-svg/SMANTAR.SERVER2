@@ -345,6 +345,24 @@ function normalisasiArrayKelas(kelasInput) {
 window.normalisasiNamaKelas = normalisasiNamaKelas;
 window.normalisasiArrayKelas = normalisasiArrayKelas;
 
+function isUserAdmin(sessionObj) {
+  const s = sessionObj || window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
+  const role = String(s.role || "").toLowerCase().trim();
+  return role === "admin" || role === "superadmin" || role === "kepsek";
+}
+
+window.isUserAdmin = isUserAdmin;
+
+function renderUserInfoNav() {
+  const userDisplayName = document.getElementById("userDisplayName");
+  const session = window.userSession || (typeof userSession !== "undefined" ? userSession : null);
+  if (userDisplayName && session) {
+    const listMapel = Array.isArray(session.mapelDiampu) ? session.mapelDiampu.join(", ") : (session.mapel || "");
+    const labelRole = isUserAdmin(session) ? "ADMIN" : `Guru ${listMapel}`;
+    userDisplayName.innerHTML = `<i class="bi bi-person-circle me-1"></i> ${escapeHtml(session.nama || session.email || "")} (${escapeHtml(labelRole)})`;
+  }
+}
+
 function isKelasDiizinkanUntukUser(namaKelas, sessionObj) {
   const cleanKelas = normalisasiNamaKelas(namaKelas);
   if (!cleanKelas) return false;
