@@ -66,8 +66,6 @@
     <div class="d-flex align-items-center gap-2">
       <span id="userDisplayName" class="text-white fw-semibold me-2"></span>
       <button type="button" class="btn btn-outline-light btn-sm" onclick="logout()">
-  <i class="bi bi-box-arrow-right me-1"></i>Keluar
-</button>
         <i class="bi bi-box-arrow-right me-1"></i>Keluar
       </button>
     </div>
@@ -283,9 +281,6 @@
             <div class="d-flex gap-2 flex-wrap">
               <button type="button" class="btn btn-outline-primary btn-sm" onclick="cetakKartuUjianSiswa()">
                 <i class="bi bi-printer me-1"></i>Cetak Kartu Ujian
-              </button>
-              <button type="button" class="btn btn-outline-dark btn-sm" onclick="openModalKelolaKelas()">
-                <i class="bi bi-building-gear me-1"></i>Kelola Kelas
               </button>
               <button type="button" class="btn btn-outline-secondary btn-sm" onclick="downloadTemplateSiswa()">
                 <i class="bi bi-download me-1"></i>Template Excel
@@ -985,10 +980,11 @@
     };
   </script>
 
-  <!-- Sinkronisasi Checkbox "Semua Kelas" pada Modal Buat Ujian & Status Sakelar -->
+  <!-- Sinkronisasi Checkbox "Semua Kelas" pada Modal Buat Ujian & Edit Ujian -->
   <script>
     document.addEventListener("DOMContentLoaded", () => {
       window.syncIdentitasTingkatUI?.();
+
       const checkKelasSemua = document.getElementById("checkKelasSemua");
       const containerCheckboxKelas = document.getElementById("containerCheckboxKelas");
       checkKelasSemua?.addEventListener("change", () => {
@@ -996,6 +992,16 @@
         containerCheckboxKelas.querySelectorAll("input.check-kelas-item").forEach(cb => {
           cb.checked = false;
           cb.disabled = checkKelasSemua.checked;
+        });
+      });
+
+      const checkEditKelasSemua = document.getElementById("checkEditKelasSemua");
+      const containerCheckboxEditKelas = document.getElementById("containerCheckboxEditKelas");
+      checkEditKelasSemua?.addEventListener("change", () => {
+        if (!containerCheckboxEditKelas) return;
+        containerCheckboxEditKelas.querySelectorAll("input.check-edit-kelas-item").forEach(cb => {
+          cb.checked = false;
+          cb.disabled = checkEditKelasSemua.checked;
         });
       });
     });
@@ -1045,7 +1051,7 @@
     })();
   </script>
 
-  <!-- App JS (Murni Cloud Firestore) -->
+  <!-- App JS (Firebase Realtime Database) -->
   <script type="module" src="app.js"></script>
 </body>
 </html>
