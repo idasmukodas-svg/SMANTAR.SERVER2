@@ -82,14 +82,15 @@ function terapkanStatusModeUjianUI(aktif) {
     panelSakelar.classList.add("d-none");
   }
 
-  let bannerGuru = document.getElementById("bannerModeUjianGuru");
+let bannerGuru = document.getElementById("bannerModeUjianGuru");
+  const tabMonitoring = document.querySelector('[data-bs-target="#contentMonitoring"], #tabMonitoring, [href="#contentMonitoring"]');
+
   if (isGuru && window.modeUjianAktif) {
     if (typeof unsubMonitoring === "function") {
       try { unsubMonitoring(); } catch (e) {}
       unsubMonitoring = null;
     }
 
-    const tabMonitoring = document.querySelector('[data-bs-target="#contentMonitoring"], #tabMonitoring, [href="#contentMonitoring"]');
     if (tabMonitoring) {
       tabMonitoring.classList.add("d-none");
     }
@@ -98,29 +99,32 @@ function terapkanStatusModeUjianUI(aktif) {
     if (contentMonitoring && contentMonitoring.classList.contains("active")) {
       contentMonitoring.classList.remove("show", "active");
     }
-  }
-}
 
- if (!bannerGuru) {
-  bannerGuru = document.createElement("div");
-  bannerGuru.id = "bannerModeUjianGuru";
-  bannerGuru.className = "alert alert-warning border-warning shadow-sm my-3";
-  bannerGuru.innerHTML = `
-    <div class="fw-bold mb-1">Sesi Ujian Sedang Berlangsung — Akses Guru Dibatasi Sementara</div>
-    <div class="small mb-0">
-      Untuk menjaga stabilitas kuota dan kelancaran ujian, pemantauan serta penanganan kendala peserta dipusatkan ke Admin/Proktor.
-      Akses guru akan otomatis terbuka kembali setelah mode ujian dinonaktifkan oleh Admin.
-    </div>
-  `;
-  const mainContainer = document.querySelector(".container, .container-fluid, main") || document.body;
-  mainContainer.prepend(bannerGuru);
-} else {
-  bannerGuru.classList.remove("d-none");
-}
-const tabMonitoring = document.querySelector('[data-bs-target="#contentMonitoring"], #tabMonitoring, [href="#contentMonitoring"]');
+    if (!bannerGuru) {
+      bannerGuru = document.createElement("div");
+      bannerGuru.id = "bannerModeUjianGuru";
+      bannerGuru.className = "alert alert-warning border-warning shadow-sm my-3";
+      bannerGuru.innerHTML = `
+        <div class="fw-bold mb-1">Sesi Ujian Sedang Berlangsung — Akses Guru Dibatasi Sementara</div>
+        <div class="small mb-0">
+          Untuk menjaga stabilitas kuota dan kelancaran ujian, pemantauan serta penanganan kendala peserta dipusatkan ke Admin/Proktor.
+          Akses guru akan otomatis terbuka kembali setelah mode ujian dinonaktifkan oleh Admin.
+        </div>
+      `;
+      const mainContainer = document.querySelector(".container, .container-fluid, main") || document.body;
+      mainContainer.prepend(bannerGuru);
+    } else {
+      bannerGuru.classList.remove("d-none");
+    }
+  } else {
+    if (bannerGuru) {
+      bannerGuru.classList.add("d-none");
+    }
     if (tabMonitoring) {
       tabMonitoring.classList.remove("d-none");
     }
+  }
+}
 
 window.muatModeUjianAktif = async function(forceReload = false) {
   if (!forceReload) {
@@ -135,7 +139,6 @@ window.muatModeUjianAktif = async function(forceReload = false) {
       }
     } catch (e) {}
   }
-
   try {
     const refConfig = doc(firestoreDb, "config", "mode_ujian");
     const snap = await getDoc(refConfig);
