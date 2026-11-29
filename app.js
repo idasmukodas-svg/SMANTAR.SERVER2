@@ -361,25 +361,38 @@ function renderUserInfoNav() {
     userDisplayName.innerHTML = `<i class="bi bi-person-circle me-1"></i> ${escapeHtml(session.nama || session.email || "")} (${escapeHtml(labelRole)})`;
   }
 }
-function normalisasiDetailAmpuan(userObj) {
-  const u = userObj || {};
-  const hasil = {};
 
-  if (u.detailAmpuan && typeof u.detailAmpuan === "object" && !Array.isArray(u.detailAmpuan)) {
-    Object.entries(u.detailAmpuan).forEach(([mapel, kelasList]) => {
-      const namaMapel = String(mapel || "").trim();
-      if (!namaMapel) return;
-      hasil[namaMapel] = normalisasiArrayKelas(kelasList);
+function normalisasiDetailAmpuan(guruObj) {
+  const detail = {};
+  if (!guruObj || typeof guruObj !== "object") return detail;
+
+  if (guruObj.detailAmpuan && typeof guruObj.detailAmpuan === "object" && !Array.isArray(guruObj.detailAmpuan)) {
+    Object.entries(guruObj.detailAmpuan).forEach(([m, kArr]) => {
+      const cleanMapel = String(m || "").trim();
+      if (!cleanMapel) return;
+      detail[cleanMapel] = normalisasiArrayKelas(kArr);
     });
+    return detail;
   }
 
-  return hasil;
+  const mapelArr = Array.isArray(guruObj.mapelDiampu) && guruObj.mapelDiampu.length > 0
+    ? guruObj.mapelDiampu
+    : (guruObj.mapel ? [guruObj.mapel] : []);
+
+  const kelasArr = normalisasiArrayKelas(guruObj.kelasDiampu);
+
+  mapelArr.forEach((m) => {
+    const cleanMapel = String(m || "").trim();
+    if (cleanMapel) detail[cleanMapel] = [...kelasArr];
+  });
+
+  return detail;
 }
 
 function getKelasDiampuGuru(sessionObj) {
   const s = sessionObj || window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
   if (isUserAdmin(s)) {
-    return normalisasiArrayKelas((window.daftarKelas || []).map((k) => k.nama || k));
+    return normalisasiArrayKelas((window.daftarKelas || []).map((k) => k?.nama || k));
   }
 
   const detail = normalisasiDetailAmpuan(s);
@@ -398,7 +411,7 @@ function getKelasDiampuGuru(sessionObj) {
 function getKelasAmpuanUntukMapel(sessionObj, namaMapel) {
   const s = sessionObj || window.userSession || (typeof userSession !== "undefined" ? userSession : {}) || {};
   if (isUserAdmin(s)) {
-    return normalisasiArrayKelas((window.daftarKelas || []).map((k) => k.nama || k));
+    return normalisasiArrayKelas((window.daftarKelas || []).map((k) => k?.nama || k));
   }
 
   const detail = normalisasiDetailAmpuan(s);
@@ -571,33 +584,6 @@ window.imporBackupJsonKeRTDB = async function () {
   alert(pesan);
   return { skipped: true };
 };
-
-function normalisasiDetailAmpuan(guruObj) {
-  const detail = {};
-  if (!guruObj) return detail;
-
-  if (guruObj.detailAmpuan && typeof guruObj.detailAmpuan === "object") {
-    Object.entries(guruObj.detailAmpuan).forEach(([m, kArr]) => {
-      const cleanMapel = String(m || "").trim();
-      if (!cleanMapel) return;
-      detail[cleanMapel] = normalisasiArrayKelas(kArr);
-    });
-    return detail;
-  }
-
-  const mapelArr = Array.isArray(guruObj.mapelDiampu) && guruObj.mapelDiampu.length > 0
-    ? guruObj.mapelDiampu
-    : (guruObj.mapel ? [guruObj.mapel] : []);
-
-  const kelasArr = normalisasiArrayKelas(guruObj.kelasDiampu);
-
-  mapelArr.forEach(m => {
-    const cleanMapel = String(m || "").trim();
-    if (cleanMapel) detail[cleanMapel] = [...kelasArr];
-  });
-
-  return detail;
-}
 
 function apakahUjianSesuaiHakGuru(u, session) {
   if (!session || isUserAdmin(session)) return true;
@@ -1282,7 +1268,7 @@ function renderStats() {
   const statSiswa = document.getElementById("statTotalSiswa");
   const statUjian = document.getElementById("statTotalUjian");
   if (statSiswa) {
-    const kelasAktif = document.getElementById("filterKelasSiswa")?.value.trim() || "";
+    const kelasAktif = normalisasiNamaKelas(document.getElementById("filterKelasSiswa")?.value || "");
     statSiswa.innerText = kelasAktif ? String(daftarSiswa.length) : "0";
   }
   if (statUjian) statUjian.innerText = daftarUjian.length;
@@ -2895,7 +2881,7 @@ if (formTambahSoalEl) {
 
     const inputUrlEl = document.getElementById("soalGambarUrl");
     const urlDariInput = inputUrlEl ? normalisasiLinkGambarInput(inputUrlEl.value) : "";
-    let gambarUrlFinal = urlDariInput || (inputUrlEl && !inputUrlEl.value.trim() ? "" : (window.currentEditGambarLama || ""));
+    const gambarUrlFinal = urlDariInput || (inputUrlEl && !inputUrlEl.value.trim() ? "" : (window.currentEditGambarLama || ""));
 
     const listSoal = Array.isArray(window.currentUjianActive.soal) ? [...window.currentUjianActive.soal] : [];
     const isEditMode = window.currentEditSoalIndex !== null && window.currentEditSoalIndex >= 0;
