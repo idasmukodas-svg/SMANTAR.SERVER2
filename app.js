@@ -3601,118 +3601,71 @@ window.updateFilterUjianDropdown = function() {
   selectUjian.value = currVal;
 };
 
-/* ===================================================
-   MODUL BACKUP & RESTORE JSON (ALL COLLECTIONS + PER MENU)
-   =================================================== */
+// ============================================================================
+// MODUL BACKUP & RESTORE JSON (RTDB SAFE - TANPA JAWABAN_SISWA)
+// ============================================================================
 const BACKUP_KOLEKSI_LIST = [
-  "kelas",
-  "mapel",
-  "siswa",
-  "guru",
   "ujian",
   "soal",
-  "status_peserta",
-  "jawaban_siswa"
+  "bank_soal",
+  "siswa",
+  "kelas",
+  "mapel",
+  "pengguna",
+  "config"
 ];
 
-function _tentukanDocIdBackup(koleksi, item) {
-  if (item && typeof item._docId === "string" && item._docId.trim()) {
-    return sanitizeDbKey(item._docId);
-  }
-  if (item && typeof item.id === "string" && item.id.trim()) {
-    return sanitizeDbKey(item.id);
-  }
-  if (item && typeof item.uid === "string" && item.uid.trim()) {
-    return sanitizeDbKey(item.uid);
-  }
+const KOLEKSI_DIABAIKAN_IMPORT = new Set(["jawaban_siswa"]);
 
-  switch (koleksi) {
-    case "kelas":
-      return sanitizeDbKey(normalisasiNamaKelas(item?.nama));
-    case "mapel":
-      return sanitizeDbKey(item?.nama);
-    case "siswa":
-      return sanitizeDbKey(item?.nisn);
-    case "guru":
-      return sanitizeDbKey(item?.uid || item?.email || item?.nama);
-    case "ujian":
-      return sanitizeDbKey(item?.ujianId || item?.kodeUjian || item?.judul);
-    case "soal":
-      return sanitizeDbKey(item?.ujianId || item?.kodeUjian || item?.idUjian);
-    case "status_peserta":
-      return getStatusPesertaDocId(item?.ujianId || item?.kodeUjian || "", item?.nisn || "");
-    case "jawaban_siswa":
-      return `${sanitizeDbKey(item?.nisn || "")}_${sanitizeDbKey(item?.ujianId || item?.kodeUjian || "")}`;
-    default:
-      return sanitizeDbKey(`${koleksi}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
-  }
+function _sanitasiKeyRtdbBersih(rawKey, fallback = "item") {
+  const cleaned = String(rawKey ?? "")
+    .trim()
+    .replace(/[.#$\[\]\/]/g, "_")
+    .replace(/\s+/g, "_");
+  if (!cleaned) return fallback;
+  return cleaned.length > 100 ? `${cleaned.slice(0, 80)}_${fallback}` : cleaned;
 }
-function _sanitasiObjekRtdb(nilai, depth = 0) {
+
+function _sanitasiNilaiRtdbBersih(nilai) {
   if (nilai === null || nilai === undefined) return null;
   if (typeof nilai === "string" || typeof nilai === "number" || typeof nilai === "boolean") {
     return nilai;
   }
   if (Array.isArray(nilai)) {
-    return nilai.map((item) => _sanitasiObjekRtdb(item, depth + 1));
+    return nilai.map((item) => _sanitasiNilaiRtdbBersih(item));
   }
   if (typeof nilai === "object") {
     if (typeof nilai.toDate === "function") {
       return nilai.toDate().toISOString();
     }
     const hasil = {};
-    Object.entries(nilai).forEach(([k, v]) => {
+    Object.entries(nilai).forEach(([k, v], idx) => {
       if (v === undefined) return;
-      // Jika key terlalu panjang (> 120 karakter) atau berisi karakter terlarang RTDB, amankan key-nya
-      const rawKey = String(k ?? "").trim();
-      const isKeyPanjangAtauKalimat = rawKey.length > 120 || /[.#$\[\]\/]/.test(rawKey);
-      const safeKey = isKeyPanjangAtauKalimat
-        ? `item_${sanitizeDbKey(rawKey.slice(0, 40)) || "key"}`
-        : (rawKey || "item");
-      hasil[safeKey] = _sanitasiObjekRtdb(v, depth + 1);
+      const safeKey = _sanitasiKeyRtdbBersih(k, `field_${idx + 1}`);
+      hasil[safeKey] = _sanitasiNilaiRtdbBersih(v);
     });
     return hasil;
   }
   return String(nilai);
 }
-function _bersihkanFieldBackup(item) {
-  const salinan = { ...(item || {}) };
-  delete salinan._docId;
-  delete salinan.id;
-  if (salinan.importedAt && typeof salinan.importedAt === "object" && typeof salinan.importedAt.toDate === "function") {
-    salinan.importedAt = salinan.importedAt.toDate().toISOString();
-  }
-  if (salinan.updatedAt && typeof salinan.updatedAt === "object" && typeof salinan.updatedAt.toDate === "function") {
-    salinan.updatedAt = salinan.updatedAt.toDate().toISOString();
-  }
-  return JSON.parse(JSON.stringify(salinan));
-}
 
-function _unduhJsonFile(namaFile, payloadObj) {
-  const jsonText = JSON.stringify(payloadObj, null, 2);
-  const blob = new Blob([jsonText], { type: "application/json;charset=utf-8" });
-  const blobUrl = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = blobUrl;
-  link.download = namaFile.endsWith(".json") ? namaFile : `${namaFile}.json`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
-}
-
-function _bacaJsonFile(file) {
+function _bacaFileJsonAman(file) {
   return new Promise((resolve, reject) => {
     if (!file) {
-      reject(new Error("Tidak ada file yang dipilih."));
+      reject(new Error("File JSON belum dipilih."));
       return;
     }
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
-        const parsed = JSON.parse(String(ev.target?.result || ""));
-        resolve(parsed);
+        const text = String(ev.target?.result || "").trim();
+        if (!text) {
+          reject(new Error("Isi file JSON kosong."));
+          return;
+        }
+        resolve(JSON.parse(text));
       } catch (err) {
-        reject(new Error(`File JSON tidak valid: ${err.message}`));
+        reject(new Error(`Format JSON tidak valid: ${err.message}`));
       }
     };
     reader.onerror = () => reject(new Error("Gagal membaca file JSON."));
@@ -3720,129 +3673,204 @@ function _bacaJsonFile(file) {
   });
 }
 
-async function _ambilRecordsKoleksiBackup(koleksi) {
-  if (koleksi === "guru") {
-    const snap = await get(ref(rtdb, "pengguna"));
-    return snapToArray(snap)
-      .filter(p => String(p.role || "guru").toLowerCase().trim() === "guru")
-      .map(d => ({ ...d, _docId: d.uid || d.id }));
-  }
+function _bersihkanRecordBackup(rawItem, index = 0, prefix = "doc") {
+  const salinan = { ...(rawItem || {}) };
+  const kandidatId =
+    salinan._docId ||
+    salinan.id ||
+    salinan.uid ||
+    salinan.nisn ||
+    salinan.kode ||
+    `${prefix}_${Date.now()}_${index + 1}`;
 
-  const snap = await get(ref(rtdb, koleksi));
-  return snapToArray(snap).map(d => ({ ...d, _docId: d.id }));
+  delete salinan._docId;
+  delete salinan.id;
+
+  const safeId = _sanitasiKeyRtdbBersih(kandidatId, `${prefix}_${index + 1}`);
+  const bersih = _sanitasiNilaiRtdbBersih(salinan);
+  return { safeId, data: bersih };
 }
 
-async function _tulisRecordsKoleksiBackup(koleksi, records) {
-  if (!Array.isArray(records)) {
-    throw new Error(`Format data untuk "${koleksi}" harus berupa array.`);
+async function _kirimUpdatesBertahap(updatesObj, ukuranBatch = 250) {
+  const entries = Object.entries(updatesObj);
+  for (let i = 0; i < entries.length; i += ukuranBatch) {
+    const chunk = Object.fromEntries(entries.slice(i, i + ukuranBatch));
+    await update(ref(rtdb), chunk);
   }
+}
 
-  const targetNode = koleksi === "guru" ? "pengguna" : koleksi;
-  const updatesObj = {};
-  let totalTulis = 0;
+async function _sinkronkanSemuaSetelahRestore() {
+  if (typeof window.muatDaftarUjian === "function") await window.muatDaftarUjian();
+  if (typeof window.muatDataSiswa === "function") await window.muatDataSiswa();
+  if (typeof window.muatDataKelas === "function") await window.muatDataKelas();
+  if (typeof window.muatDataMapel === "function") await window.muatDataMapel();
+  if (typeof window.muatPenggunaRTDB === "function") await window.muatPenggunaRTDB();
+  if (typeof window.updateDashboardStats === "function") await window.updateDashboardStats();
+}
 
-  for (const rawItem of records) {
-    if (!rawItem || typeof rawItem !== "object") continue;
-    const itemId = _tentukanDocIdBackup(koleksi, rawItem);
-    const bersih = _bersihkanFieldBackup(rawItem);
-    if (koleksi === "guru" && !bersih.role) {
-      bersih.role = "guru";
-    }
-    if (koleksi === "kelas" && bersih.nama) {
-      bersih.nama = normalisasiNamaKelas(bersih.nama);
-    }
-    if (koleksi === "soal" && Array.isArray(bersih.daftarSoal)) {
-      bersih.daftarSoal = normalisasiArraySoal(bersih.daftarSoal);
-      bersih.totalSoal = bersih.daftarSoal.length;
-    }
-
-    updatesObj[`${targetNode}/${itemId}`] = {
-      ...bersih,
-      importedAt: new Date().toISOString(),
-      updatedAt: serverTimestamp()
+window.exportBackupLengkapJson = async function () {
+  try {
+    const hasil = {
+      exportedAt: new Date().toISOString(),
+      server: "SMANTAR SERVER 2",
+      collections: {}
     };
-    totalTulis++;
-  }
 
-  if (totalTulis > 0) {
-    await update(ref(rtdb), updatesObj);
-  }
-
-  return totalTulis;
-}
-
-async function _sinkronkanSetelahImport(koleksiOrAll) {
-  clearMasterCache();
-  lastLoadedRekapUjianId = null;
-
-  if (koleksiOrAll === "ALL" || koleksiOrAll === "kelas") {
-    await muatKelasRTDB(true);
-  }
-
-  if (koleksiOrAll === "ALL" || koleksiOrAll === "mapel") {
-    await muatMapelRTDB(true);
-  }
-
-  if (koleksiOrAll === "ALL" || koleksiOrAll === "siswa") {
-    const kelasAktif = document.getElementById("filterKelasSiswa")?.value.trim() || "";
-    if (kelasAktif) {
-      await muatSiswaRTDB(kelasAktif, true);
-    } else if (typeof window.filterDataSiswa === "function") {
-      await window.filterDataSiswa(true);
+    for (const koleksi of BACKUP_KOLEKSI_LIST) {
+      const snap = await get(ref(rtdb, koleksi));
+      const val = snap.exists() ? snap.val() : {};
+      hasil.collections[koleksi] = Object.entries(val || {}).map(([id, data]) => ({
+        id,
+        ...(typeof data === "object" && data !== null ? data : { value: data })
+      }));
     }
-  }
 
-  if (koleksiOrAll === "ALL" || koleksiOrAll === "guru") {
-    await muatPenggunaRTDB(true);
+    const blob = new Blob([JSON.stringify(hasil, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const tgl = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `backup-cbtsmantar2-${tgl}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    console.error("Gagal export backup:", err);
+    alert(`Gagal mengekspor backup JSON: ${err.message}`);
   }
+};
 
-  if (koleksiOrAll === "ALL" || koleksiOrAll === "ujian" || koleksiOrAll === "soal") {
-    await muatUjianRTDB(true);
-  }
+window.imporBackupLengkap = async function (file) {
+  try {
+    const parsed = await _bacaFileJsonAman(file);
+    const sumberKoleksi =
+      parsed && parsed.collections && typeof parsed.collections === "object"
+        ? parsed.collections
+        : parsed;
 
-  if (koleksiOrAll === "ALL" || koleksiOrAll === "jawaban_siswa") {
-    const ujianFilter = document.getElementById("selectFilterUjian")?.value || "";
-    if (ujianFilter) {
-      await muatHasilUjianSekali(ujianFilter, true);
+    if (!sumberKoleksi || typeof sumberKoleksi !== "object") {
+      throw new Error("Struktur file backup JSON tidak dikenali.");
     }
-  }
 
-  if (koleksiOrAll === "ALL" || koleksiOrAll === "status_peserta") {
-    const ujianMon = document.getElementById("selectUjianMonitoring")?.value || "";
-    if (ujianMon && typeof window.loadDataMonitoring === "function") {
-      await window.loadDataMonitoring(true);
+    const updatesObj = {};
+    let totalRecord = 0;
+
+    Object.entries(sumberKoleksi).forEach(([rawNamaKoleksi, isi]) => {
+      const namaKoleksi = _sanitasiKeyRtdbBersih(rawNamaKoleksi, "").toLowerCase();
+      if (!namaKoleksi || !BACKUP_KOLEKSI_LIST.includes(namaKoleksi)) return;
+      if (KOLEKSI_DIABAIKAN_IMPORT.has(namaKoleksi)) return;
+
+      if (Array.isArray(isi)) {
+        isi.forEach((item, idx) => {
+          if (!item || typeof item !== "object") return;
+          const { safeId, data } = _bersihkanRecordBackup(item, idx, namaKoleksi);
+          if (data && typeof data === "object") {
+            updatesObj[`${namaKoleksi}/${safeId}`] = data;
+            totalRecord += 1;
+          }
+        });
+      } else if (isi && typeof isi === "object") {
+        Object.entries(isi).forEach(([docKey, item], idx) => {
+          if (!item || typeof item !== "object") return;
+          const { safeId, data } = _bersihkanRecordBackup({ id: docKey, ...item }, idx, namaKoleksi);
+          if (data && typeof data === "object") {
+            updatesObj[`${namaKoleksi}/${safeId}`] = data;
+            totalRecord += 1;
+          }
+        });
+      }
+    });
+
+    if (totalRecord === 0) {
+      throw new Error("Tidak ada data koleksi valid yang ditemukan di file backup.");
     }
-  }
-}
 
-window.exportKoleksiJson = async function (koleksi) {
+    await _kirimUpdatesBertahap(updatesObj, 250);
+    await _sinkronkanSemuaSetelahRestore();
+    alert(`Restore berhasil! ${totalRecord} data berhasil diimpor (koleksi jawaban_siswa dilewati).`);
+    return totalRecord;
+  } catch (err) {
+    console.error("Gagal mengimpor backup lengkap:", err);
+    alert(`Gagal mengimpor backup lengkap: ${err.message}`);
+    return null;
+  }
+};
+
+window.importKoleksiJsonFile = async function (koleksi, file) {
   const namaKoleksi = String(koleksi || "").trim().toLowerCase();
   if (!BACKUP_KOLEKSI_LIST.includes(namaKoleksi)) {
     alert(`Koleksi "${namaKoleksi}" tidak dikenali.`);
     return null;
   }
 
+  if (KOLEKSI_DIABAIKAN_IMPORT.has(namaKoleksi)) {
+    alert(`Koleksi "${namaKoleksi}" dilewati sesuai pengaturan.`);
+    return { koleksi: namaKoleksi, jumlah: 0, skipped: true };
+  }
+
   try {
-    const records = await _ambilRecordsKoleksiBackup(namaKoleksi);
-    const tanggal = new Date().toISOString().slice(0, 10);
-    const namaFile = `backup_${namaKoleksi}_${tanggal}.json`;
-    _unduhJsonFile(namaFile, {
-      app: "CBT-SMAN-1-TARAJU",
-      version: 1,
-      koleksi: namaKoleksi,
-      exportedAt: new Date().toISOString(),
-      total: records.length,
-      data: records
+    const parsed = await _bacaFileJsonAman(file);
+    let records = [];
+
+    if (Array.isArray(parsed)) {
+      records = parsed;
+    } else if (parsed && Array.isArray(parsed.data)) {
+      records = parsed.data;
+    } else if (parsed && parsed.collections && Array.isArray(parsed.collections[namaKoleksi])) {
+      records = parsed.collections[namaKoleksi];
+    } else if (parsed && parsed.collections && parsed.collections[namaKoleksi] && typeof parsed.collections[namaKoleksi] === "object") {
+      records = Object.entries(parsed.collections[namaKoleksi]).map(([k, v]) => ({ id: k, ...(v || {}) }));
+    } else if (parsed && parsed[namaKoleksi] && Array.isArray(parsed[namaKoleksi])) {
+      records = parsed[namaKoleksi];
+    } else if (parsed && parsed[namaKoleksi] && typeof parsed[namaKoleksi] === "object") {
+      records = Object.entries(parsed[namaKoleksi]).map(([k, v]) => ({ id: k, ...(v || {}) }));
+    } else {
+      throw new Error("Struktur isi JSON tidak sesuai untuk koleksi ini.");
+    }
+
+    const updatesObj = {};
+    let jumlah = 0;
+
+    records.forEach((item, idx) => {
+      if (!item || typeof item !== "object") return;
+      const { safeId, data } = _bersihkanRecordBackup(item, idx, namaKoleksi);
+      if (data && typeof data === "object") {
+        updatesObj[`${namaKoleksi}/${safeId}`] = data;
+        jumlah += 1;
+      }
     });
-    alert(`Berhasil mengunduh backup ${namaKoleksi} (${records.length} data).`);
-    return { koleksi: namaKoleksi, total: records.length, namaFile };
+
+    if (jumlah === 0) {
+      throw new Error("Tidak ada record valid untuk diimpor.");
+    }
+
+    await _kirimUpdatesBertahap(updatesObj, 250);
+    await _sinkronkanSemuaSetelahRestore();
+    alert(`Berhasil mengimpor ${jumlah} data ke koleksi "${namaKoleksi}".`);
+    return { koleksi: namaKoleksi, jumlah };
   } catch (err) {
-    console.error(`Gagal export ${namaKoleksi}:`, err);
-    alert(`Gagal mengunduh backup ${namaKoleksi}: ${err.message}`);
+    console.error(`Gagal import ${namaKoleksi}:`, err);
+    alert(`Gagal mengimpor ${namaKoleksi}: ${err.message}`);
     return null;
   }
 };
 
+window.picuImportJsonMenu = function (koleksi = "") {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".json,application/json";
+  input.onchange = async (e) => {
+    const file = e.target?.files?.[0];
+    if (!file) return;
+    if (koleksi) {
+      await window.importKoleksiJsonFile(koleksi, file);
+    } else {
+      await window.imporBackupLengkap(file);
+    }
+  };
+  input.click();
+};
 const KOLEKSI_DIABAIKAN_IMPORT = new Set(["jawaban_siswa"]);
 
 function _bacaJsonFile(file) {
