@@ -305,30 +305,20 @@ function normalisasiNamaKelas(rawKelas) {
   const teks = String(rawKelas ?? "").trim().replace(/\s+/g, " ");
   if (!teks) return "";
   if (teks.toLowerCase() === "semua") return "Semua";
-  return teks.replace(/^([A-Za-z0-9]+)[.\-\s]+(\d{1,2})$/, (_, tingkat, nomor) => {
+
+  // Tangani pola seperti "x0.1", "X0.1", "xi0.2", "xii0.12"
+  const matchTingkatNolTitik = teks.match(/^(x(?:i{0,2}|v)?)\s*0[.\-\s]+(\d{1,2})$/i);
+  if (matchTingkatNolTitik) {
+    const tingkat = matchTingkatNolTitik[1].toUpperCase();
+    const nomorDuaDigit = String(parseInt(matchTingkatNolTitik[2], 10)).padStart(2, "0");
+    return `${tingkat}.${nomorDuaDigit}`;
+  }
+
+  // Tangani pola umum seperti "x.1", "X.1", "X-1", "X 1", "X.01"
+  return teks.replace(/^([A-Za-z]+)[.\-\s]+(\d{1,2})$/, (_, tingkat, nomor) => {
     const nomorDuaDigit = String(parseInt(nomor, 10)).padStart(2, "0");
     return `${tingkat.toUpperCase()}.${nomorDuaDigit}`;
   });
-}
-
-function normalisasiArrayKelas(kelasInput) {
-  const arr = Array.isArray(kelasInput)
-    ? kelasInput
-    : (typeof kelasInput === "string" ? kelasInput.split(",") : []);
-
-  const hasil = [];
-  const seen = new Set();
-
-  arr.forEach((item) => {
-    const norm = normalisasiNamaKelas(item);
-    const key = norm.toLowerCase();
-    if (norm && !seen.has(key)) {
-      seen.add(key);
-      hasil.push(norm);
-    }
-  });
-
-  return hasil;
 }
 
 function isUserAdmin(sessionObj) {
