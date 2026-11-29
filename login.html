@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Login Admin &amp; Guru - CBT SMAN 1 TARAJU - KELAS XII</title>
+  <title>Login Admin &amp; Guru - CBT SMAN 1 TARAJU - SERVER 2</title>
   <!-- Bootstrap 5 CSS -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <!-- Bootstrap Icons -->
@@ -34,7 +34,7 @@
         <i class="bi bi-mortarboard-fill fs-1"></i>
       </div>
       <h4 class="fw-bold mb-1">CBT SMAN 1 TARAJU</h4>
-      <small class="opacity-75 fw-semibold">PORTAL ADMIN &amp; GURU - KELAS XII</small>
+      <small class="opacity-75 fw-semibold">PORTAL ADMIN &amp; GURU - SERVER 2</small>
     </div>
 
     <div class="card-body p-4 bg-white">
@@ -70,7 +70,7 @@
       <div class="text-center">
         <small class="text-muted d-block mb-2">Halaman khusus peserta ujian?</small>
         <a href="ujian-siswa.html" class="btn btn-outline-primary btn-sm fw-semibold">
-          <i class="bi bi-journal-check me-1"></i>Buka Portal Ujian Siswa Kelas XII
+          <i class="bi bi-journal-check me-1"></i>Buka Portal Ujian Siswa (Server 2)
         </a>
       </div>
     </div>
@@ -79,7 +79,7 @@
   <!-- Bootstrap 5 JS Bundle -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
-  <!-- Firebase Auth & Firestore Login Logic (KELAS XII) -->
+  <!-- Firebase Auth & Firestore Login Logic (SERVER 2) -->
   <script type="module">
     import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import {
@@ -93,7 +93,7 @@
       getDoc
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-    const TINGKAT_AKTIF = "XII";
+    const SERVER_LABEL = "SERVER 2";
     const firebaseConfig = {
       apiKey: "AIzaSyD1QvNJK34XChA7-IXF7BSo2_8y4K9k1Dk",
       authDomain: "cbtsmantar12.firebaseapp.com",
@@ -161,7 +161,7 @@
           email: user.email,
           nama,
           role,
-          tingkat: TINGKAT_AKTIF,
+          server: SERVER_LABEL,
           mapel: profil.mapel || "",
           kelasAmpu: profil.kelasAmpu || [],
           loggedInAt: Date.now()
