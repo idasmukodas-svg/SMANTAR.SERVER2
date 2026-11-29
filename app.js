@@ -306,7 +306,6 @@ function normalisasiNamaKelas(rawKelas) {
   if (!teks) return "";
   if (teks.toLowerCase() === "semua") return "Semua";
 
-  // Tangani pola seperti "x0.1", "X0.1", "xi0.2", "xii0.12"
   const matchTingkatNolTitik = teks.match(/^(x(?:i{0,2}|v)?)\s*0[.\-\s]+(\d{1,2})$/i);
   if (matchTingkatNolTitik) {
     const tingkat = matchTingkatNolTitik[1].toUpperCase();
@@ -314,58 +313,37 @@ function normalisasiNamaKelas(rawKelas) {
     return `${tingkat}.${nomorDuaDigit}`;
   }
 
-  // Tangani pola umum seperti "x.1", "X.1", "X-1", "X 1", "X.01"
   return teks.replace(/^([A-Za-z]+)[.\-\s]+(\d{1,2})$/, (_, tingkat, nomor) => {
     const nomorDuaDigit = String(parseInt(nomor, 10)).padStart(2, "0");
     return `${tingkat.toUpperCase()}.${nomorDuaDigit}`;
   });
 }
 
-function isUserAdmin(sessionObj) {
-  const s = sessionObj || window.userSession || userSession || {};
-  const role = String(s.role || "").toLowerCase().trim();
-  return role === "admin" || role === "superadmin" || role === "kepsek";
-}
+function normalisasiArrayKelas(kelasInput) {
+  const arr = Array.isArray(kelasInput)
+    ? kelasInput
+    : (typeof kelasInput === "string"
+        ? kelasInput.split(",")
+        : (kelasInput && typeof kelasInput === "object" ? Object.values(kelasInput) : []));
 
-function getKelasDiampuGuru(sessionObj) {
-  const s = sessionObj || window.userSession || userSession || {};
-  const detail = normalisasiDetailAmpuan(s);
-  const dariDetail = Object.values(detail).flat();
-  const dariField = Array.isArray(s.kelasDiampu)
-    ? s.kelasDiampu
-    : (typeof s.kelasDiampu === "string" ? s.kelasDiampu.split(",") : []);
+  const hasil = [];
+  const dilihat = new Set();
 
-  return normalisasiArrayKelas([...dariField, ...dariDetail]);
-}
-
-function getKelasAmpuanUntukMapel(sessionObj, namaMapel = "") {
-  const s = sessionObj || window.userSession || userSession || {};
-  if (isUserAdmin(s)) {
-    return normalisasiArrayKelas((window.daftarKelas || daftarKelas || []).map((k) => (typeof k === "string" ? k : k?.nama)));
-  }
-
-  const detail = normalisasiDetailAmpuan(s);
-  const mapelKeys = Object.keys(detail);
-  const targetMapelLower = String(namaMapel || "").trim().toLowerCase();
-
-  let kelasRaw = [];
-  if (targetMapelLower && mapelKeys.length > 0) {
-    const matchedKey = mapelKeys.find((mk) => mk.trim().toLowerCase() === targetMapelLower);
-    if (matchedKey && Array.isArray(detail[matchedKey])) {
-      kelasRaw = detail[matchedKey];
+  arr.forEach((item) => {
+    const norm = normalisasiNamaKelas(item);
+    if (!norm) return;
+    const key = norm.toLowerCase();
+    if (!dilihat.has(key)) {
+      dilihat.add(key);
+      hasil.push(norm);
     }
-  } else if (mapelKeys.length > 0) {
-    kelasRaw = Object.values(detail).flat();
-  }
+  });
 
-  if (kelasRaw.length === 0) {
-    kelasRaw = Array.isArray(s.kelasDiampu)
-      ? s.kelasDiampu
-      : (typeof s.kelasDiampu === "string" ? s.kelasDiampu.split(",") : []);
-  }
-
-  return normalisasiArrayKelas(kelasRaw);
+  return hasil;
 }
+
+window.normalisasiNamaKelas = normalisasiNamaKelas;
+window.normalisasiArrayKelas = normalisasiArrayKelas;
 
 function isKelasDiizinkanUntukUser(namaKelas, sessionObj) {
   const cleanKelas = normalisasiNamaKelas(namaKelas);
