@@ -3797,24 +3797,6 @@ window.imporBackupLengkap = async function (file) {
   }
 };
 
-window.importKoleksiJsonFile = async function (koleksi, file) {
-  const namaKoleksi = String(koleksi || "").trim().toLowerCase();
-  if (!BACKUP_KOLEKSI_LIST.includes(namaKoleksi)) {
-    alert(`Koleksi "${namaKoleksi}" tidak dikenali.`);
-    return null;
-  }
-
-  if (KOLEKSI_DIABAIKAN_IMPORT.has(namaKoleksi)) {
-    alert(`Koleksi "${namaKoleksi}" dilewati sesuai pengaturan.`);
-    return { koleksi: namaKoleksi, jumlah: 0, skipped: true };
-  }
-
-  try {
-    const parsed = await _bacaFileJsonAman(file);
-    let records = [];
-
-    if (Array.isArray(parsed)) {
-      records = parsed;
     } else if (parsed && Array.isArray(parsed.data)) {
       records = parsed.data;
     } else if (parsed && parsed.collections && Array.isArray(parsed.collections[namaKoleksi])) {
